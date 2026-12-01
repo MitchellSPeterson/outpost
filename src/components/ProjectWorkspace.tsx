@@ -12,6 +12,7 @@ import {
   buildPreviewForMachine,
   clearActionError,
   closeSession,
+  gitSidebarOpen,
   machineById,
   openExternalConsoleSession,
   openSshSession,
@@ -20,7 +21,9 @@ import {
   selectSession,
   sessions,
   setWorkspaceTab,
+  toggleGitSidebar,
 } from "../store/workspace";
+import { gitStateForProject } from "../store/git";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/EmptyState";
@@ -121,6 +124,31 @@ export function ProjectWorkspace(props: {
               <Icon name="plus" size={12} tone="foreground" />
               <Text class="text-xs font-medium text-foreground">New SSH</Text>
             </Button>
+          </If>
+          <If when={project()}>
+            {(p) => {
+              const gitSnap = () => gitStateForProject(p().id).snapshot;
+              const label = () => {
+                const snap = gitSnap();
+                if (!snap || !snap.isRepo) return "Git";
+                const dirty = snap.files.length;
+                return dirty > 0 ? `${snap.branch} (${dirty})` : snap.branch;
+              };
+              return (
+                <Button
+                  testID="workspace-git-toggle-btn"
+                  variant={gitSidebarOpen() ? "secondary" : "ghost"}
+                  size="sm"
+                  accessibilityLabel="Toggle Git panel"
+                  onPress={toggleGitSidebar}
+                >
+                  <Icon name="git-branch" size={12} tone="foreground" />
+                  <Text class="text-xs font-medium text-foreground">
+                    {label()}
+                  </Text>
+                </Button>
+              );
+            }}
           </If>
           <SegmentedControl
             options={WORKSPACE_TABS}

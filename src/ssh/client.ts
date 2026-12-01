@@ -1,11 +1,19 @@
 import process, { type ChildProcess } from "process";
 import {
   buildSshArgs,
+  buildSshExecArgs,
   formatCommandPreview,
   type SshConnectOptions,
   type SshExitEvent,
   type SshLaunchMode,
 } from "./args";
+
+export interface RemoteCommandResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+  commandPreview: string;
+}
 
 let detectedBinaryCache: string | null = null;
 
@@ -49,6 +57,24 @@ export function buildSshPreview(
 ): string {
   const args = buildSshArgs(options, mode);
   return formatCommandPreview(getSshCommand(), args);
+}
+
+/** Executes a single non-interactive remote command via OpenSSH `BatchMode=yes`. */
+export async function runRemoteCommand(
+  options: SshConnectOptions,
+  remoteCommand: string,
+  timeoutMs = 20000,
+): Promise<RemoteCommandResult> {
+  const sshCmd = getSshCommand();
+  const args = buildSshExecArgs(options, remoteCommand);
+  const commandPreview = formatCommandPreview(sshCmd, args);
+  const res = await Promise.resolve(process.run(sshCmd, args, { timeoutMs }));
+  return {
+    code: res.code ?? (res.signal ? 1 : 0),
+    stdout: res.stdout ?? "",
+    stderr: res.stderr ?? "",
+    commandPreview,
+  };
 }
 
 const MAX_STDERR_LINES = 6;

@@ -4,10 +4,12 @@ import { activeAiProvider } from "../ai/registry";
 import { parseMachineTarget } from "../store/types";
 import {
   activeSession,
+  gitSidebarOpen,
   machineById,
   selectedMachine,
   selectedProject,
   setCommandPaletteOpen,
+  toggleGitSidebar,
   toggleSidebar,
 } from "../store/workspace";
 import { Badge } from "../ui/Badge";
@@ -95,6 +97,18 @@ export function AppTitleBar(props: { onNewProject: () => void }) {
           label={activeAiProvider().configured ? activeAiProvider().name : "AI hook ready"}
           tone="ai"
         />
+
+        <If when={selectedProject()}>
+          <Button
+            testID="toggle-git-sidebar-btn"
+            variant={gitSidebarOpen() ? "secondary" : "ghost"}
+            size="icon"
+            accessibilityLabel="Toggle Git sidebar"
+            onPress={toggleGitSidebar}
+          >
+            <Icon name="panel-right" size={14} tone="foreground" />
+          </Button>
+        </If>
       </View>
     </TitleBar>
   );

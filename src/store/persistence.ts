@@ -14,6 +14,8 @@ export interface PersistedWorkspaceState {
   machinesSectionOpen: boolean;
   sidebarWidth: number;
   sidebarOpen: boolean;
+  gitSidebarOpen: boolean;
+  gitSidebarWidth: number;
   appearance: AppearancePref;
 }
 
@@ -87,6 +89,8 @@ export function seedStarterState(): PersistedWorkspaceState {
     machinesSectionOpen: true,
     sidebarWidth: 280,
     sidebarOpen: true,
+    gitSidebarOpen: true,
+    gitSidebarWidth: 340,
     appearance: "system",
   };
 }
@@ -185,6 +189,16 @@ export async function loadInitialWorkspaceState(): Promise<LoadedWorkspaceState>
   const sidebarOpen =
     typeof stored?.sidebarOpen === "boolean" ? stored.sidebarOpen : true;
 
+  const gitSidebarWidth =
+    typeof stored?.gitSidebarWidth === "number" &&
+    stored.gitSidebarWidth >= 280 &&
+    stored.gitSidebarWidth <= 560
+      ? stored.gitSidebarWidth
+      : 340;
+
+  const gitSidebarOpen =
+    typeof stored?.gitSidebarOpen === "boolean" ? stored.gitSidebarOpen : true;
+
   const appearance: AppearancePref =
     stored?.appearance === "dark" ||
     stored?.appearance === "light" ||
@@ -203,6 +217,8 @@ export async function loadInitialWorkspaceState(): Promise<LoadedWorkspaceState>
       machinesSectionOpen,
       sidebarWidth,
       sidebarOpen,
+      gitSidebarOpen,
+      gitSidebarWidth,
       appearance,
     },
     locked: Boolean(diskConfig.locked),

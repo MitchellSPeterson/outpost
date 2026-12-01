@@ -54,6 +54,8 @@ const projectsSectionOpenSignal = signal(true);
 const machinesSectionOpenSignal = signal(true);
 const sidebarOpenSignal = signal(true);
 const sidebarWidthSignal = signal(280);
+const gitSidebarOpenSignal = signal(true);
+const gitSidebarWidthSignal = signal(340);
 const appearanceSignal = signal<AppearancePref>("system");
 const sshBinarySignal = signal<string | null>(null);
 const commandPaletteOpenSignal = signal(false);
@@ -76,6 +78,8 @@ export const projectsSectionOpen = () => projectsSectionOpenSignal();
 export const machinesSectionOpen = () => machinesSectionOpenSignal();
 export const sidebarOpen = () => sidebarOpenSignal();
 export const sidebarWidth = () => sidebarWidthSignal();
+export const gitSidebarOpen = () => gitSidebarOpenSignal();
+export const gitSidebarWidth = () => gitSidebarWidthSignal();
 export const appearance = () => appearanceSignal();
 export const sshBinaryPath = () => sshBinarySignal();
 export const commandPaletteOpen = () => commandPaletteOpenSignal();
@@ -127,6 +131,8 @@ function snapshotPersisted(): PersistedWorkspaceState {
     machinesSectionOpen: machinesSectionOpenSignal(),
     sidebarWidth: sidebarWidthSignal(),
     sidebarOpen: sidebarOpenSignal(),
+    gitSidebarOpen: gitSidebarOpenSignal(),
+    gitSidebarWidth: gitSidebarWidthSignal(),
     appearance: appearanceSignal(),
   };
 }
@@ -151,6 +157,17 @@ export function toggleSidebar() {
 export function setSidebarWidth(width: number) {
   const clamped = Math.max(220, Math.min(420, Math.round(width)));
   sidebarWidthSignal.set(clamped);
+  saveNow();
+}
+
+export function toggleGitSidebar() {
+  gitSidebarOpenSignal.update((open) => !open);
+  saveNow();
+}
+
+export function setGitSidebarWidth(width: number) {
+  const clamped = Math.max(280, Math.min(560, Math.round(width)));
+  gitSidebarWidthSignal.set(clamped);
   saveNow();
 }
 
@@ -255,6 +272,8 @@ export async function initWorkspace(): Promise<void> {
     machinesSectionOpenSignal.set(loaded.persisted.machinesSectionOpen);
     sidebarWidthSignal.set(loaded.persisted.sidebarWidth);
     sidebarOpenSignal.set(loaded.persisted.sidebarOpen);
+    gitSidebarWidthSignal.set(loaded.persisted.gitSidebarWidth);
+    gitSidebarOpenSignal.set(loaded.persisted.gitSidebarOpen);
     appearanceSignal.set(loaded.persisted.appearance);
     machinesLockedSignal.set(loaded.locked);
     configSourcePathSignal.set(loaded.configSourcePath);

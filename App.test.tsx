@@ -6,12 +6,24 @@ interface SpawnCall {
   options: unknown;
 }
 
+interface RunCall {
+  command: string;
+  args: string[];
+}
+
 function createTestModules(
   spawnCalls: SpawnCall[],
   options?: {
     locked?: boolean;
     sidecarMachines?: unknown[];
     sshConfigText?: string;
+    runCalls?: RunCall[];
+    onRun?: (command: string, args: string[]) => {
+      code: number;
+      signal: null;
+      stdout: string;
+      stderr: string;
+    };
   },
 ) {
   const locked = Boolean(options?.locked);
@@ -78,7 +90,13 @@ Host deploy-east
     process: {
       platform: "windows",
       arch: "x86_64",
-      run: async () => ({ code: 0, signal: null, stdout: "", stderr: "OpenSSH_for_Windows" }),
+      run: async (command: string, args: string[] = []) => {
+        options?.runCalls?.push({ command, args });
+        if (options?.onRun) {
+          return options.onRun(command, args);
+        }
+        return { code: 0, signal: null, stdout: "", stderr: "OpenSSH_for_Windows" };
+      },
       spawn: (command: string, args: string[] = [], spawnOpts?: unknown) => {
         spawnCalls.push({ command, args, options: spawnOpts });
         return { pid: spawnCalls.length };
@@ -304,4 +322,224 @@ test("collapses and expands Projects and Machines sidebar sections", async () =>
 
   await app.press("id:toggle-machines-section");
   await app.waitFor("id:machine-row-dev-linux-01");
+});
+
+function formatMockSnapshot(opts: {
+  branch: string;
+  upstream?: string;
+  ahead?: number;
+  behind?: number;
+  files: string[];
+  branches: Array<{ name: string; current: boolean; sha: string; subject: string }>;
+  commits: Array<{ sha: string; shortSha: string; subject: string }>;
+  stashes: Array<{ ref: string; message: string }>;
+}): string {
+  const m = "___OUTPOST_GIT_SECTION___";
+  const branchLines = opts.branches.map(
+    (b) =>
+      `${b.current ? "*" : " "}|${b.name}|refs/heads/${b.name}|origin/${b.name}||${b.sha}|${b.subject}`,
+  );
+  const commitLines = opts.commits.map(
+    (c) => `${c.sha}\x1f${c.shortSha}\x1fMitchell\x1f2m ago\x1fHEAD -> ${opts.branch}\x1f${c.subject}`,
+  );
+  const stashLines = opts.stashes.map(
+    (s) => `${s.ref}\x1f10m ago\x1f${s.message}`,
+  );
+  return [
+    `${m}:TOPLEVEL`,
+    "/srv/api",
+    `${m}:STATUS`,
+    "# branch.oid abcdef1234567890abcdef1234567890abcdef12",
+    `# branch.head ${opts.branch}`,
+    ...(opts.upstream ? [`# branch.upstream ${opts.upstream}`] : []),
+    `# branch.ab +${opts.ahead ?? 0} -${opts.behind ?? 0}`,
+    ...opts.files,
+    `${m}:STATE`,
+    "none",
+    `${m}:BRANCHES`,
+    ...branchLines,
+    `${m}:LOG`,
+    ...commitLines,
+    `${m}:STASH`,
+    ...stashLines,
+  ].join("\n");
+}
+
+test("loads right Git sidebar for selected project, inspects diff, stages file, and commits", async () => {
+  const spawnCalls: SpawnCall[] = [];
+  const runCalls: RunCall[] = [];
+  let indexStaged = false;
+  let committed = false;
+
+  const app = await open("./App.tsx", {
+    platform: "windows",
+    width: 1400,
+    height: 820,
+    modules: createTestModules(spawnCalls, {
+      runCalls,
+      onRun: (_command, args) => {
+        if (args[0] === "-V") {
+          return { code: 0, signal: null, stdout: "", stderr: "OpenSSH_for_Windows" };
+        }
+        const remoteCmd = args[args.length - 1] ?? "";
+        if (remoteCmd.includes("___OUTPOST_GIT_SECTION___:STATUS")) {
+          const files = committed
+            ? []
+            : indexStaged
+              ? [
+                  "1 M. N... 100644 100644 100644 aaaa bbbb src/staged.ts",
+                  "1 M. N... 100644 100644 100644 aaaa bbbb src/index.ts",
+                ]
+              : [
+                  "1 M. N... 100644 100644 100644 aaaa bbbb src/staged.ts",
+                  "1 .M N... 100644 100644 100644 aaaa bbbb src/index.ts",
+                ];
+          return {
+            code: 0,
+            signal: null,
+            stderr: "",
+            stdout: formatMockSnapshot({
+              branch: "feat/api",
+              upstream: "origin/feat/api",
+              ahead: committed ? 2 : 1,
+              behind: 0,
+              files,
+              branches: [
+                { name: "feat/api", current: true, sha: "abc1234", subject: "api work" },
+              ],
+              commits: [
+                { sha: "abc1234567890abcdef", shortSha: "abc1234", subject: "feat: api work" },
+              ],
+              stashes: [],
+            }),
+          };
+        }
+        if (remoteCmd.includes("'diff'") && remoteCmd.includes("'src/index.ts'")) {
+          return {
+            code: 0,
+            signal: null,
+            stderr: "",
+            stdout: [
+              "diff --git a/src/index.ts b/src/index.ts",
+              "--- a/src/index.ts",
+              "+++ b/src/index.ts",
+              "@@ -1,2 +1,3 @@",
+              " export const ok = true;",
+              "+const added = true;",
+            ].join("\n"),
+          };
+        }
+        if (remoteCmd.includes("'add'") && remoteCmd.includes("'src/index.ts'")) {
+          indexStaged = true;
+          return { code: 0, signal: null, stdout: "", stderr: "" };
+        }
+        if (remoteCmd.includes("'commit'")) {
+          committed = true;
+          return { code: 0, signal: null, stdout: "[feat/api 9999999] feat: ship git panel", stderr: "" };
+        }
+        return { code: 0, signal: null, stdout: "", stderr: "" };
+      },
+    }),
+  });
+
+  await app.waitFor("id:git-sidebar-root");
+  await app.waitFor("text:STAGED (1)");
+  await app.waitFor("text:CHANGES (1)");
+  expect(app.texts()).toContain("src/index.ts");
+
+  await app.press("id:git-changed-file-src/index.ts");
+  await app.waitFor("id:git-diff-viewer");
+  await app.waitFor("text:+const added = true;");
+
+  await app.press("id:git-stage-src/index.ts");
+  await app.waitFor("text:STAGED (2)");
+  await app.waitFor("text:Working tree clean.");
+
+  await app.type("id:git-commit-message-input", "feat: ship git panel");
+  await app.press("id:git-commit-btn");
+  await app.waitFor("text:STAGED (0)");
+  await app.waitFor("text:Push ↑2");
+
+  const commitCall = runCalls.find((c) =>
+    (c.args[c.args.length - 1] ?? "").includes("'commit'"),
+  );
+  expect(Boolean(commitCall)).toBe(true);
+  expect(commitCall!.args[commitCall!.args.length - 1]).toContain("'feat: ship git panel'");
+});
+
+test("switches Git sidebar tabs for branches and history, and toggles panel visibility", async () => {
+  const spawnCalls: SpawnCall[] = [];
+  const runCalls: RunCall[] = [];
+  let activeBranch = "main";
+
+  const app = await open("./App.tsx", {
+    platform: "windows",
+    width: 1400,
+    height: 820,
+    modules: createTestModules(spawnCalls, {
+      runCalls,
+      onRun: (_command, args) => {
+        if (args[0] === "-V") {
+          return { code: 0, signal: null, stdout: "", stderr: "OpenSSH_for_Windows" };
+        }
+        const remoteCmd = args[args.length - 1] ?? "";
+        if (remoteCmd.includes("___OUTPOST_GIT_SECTION___:STATUS")) {
+          return {
+            code: 0,
+            signal: null,
+            stderr: "",
+            stdout: formatMockSnapshot({
+              branch: activeBranch,
+              upstream: `origin/${activeBranch}`,
+              files: [],
+              branches: [
+                { name: "main", current: activeBranch === "main", sha: "abc1234", subject: "init" },
+                { name: "feat/other", current: activeBranch === "feat/other", sha: "def5678", subject: "other" },
+                ...(activeBranch === "feat/new-ui"
+                  ? [{ name: "feat/new-ui", current: true, sha: "abc1234", subject: "init" }]
+                  : []),
+              ],
+              commits: [
+                { sha: "abc1234567890abcdef", shortSha: "abc1234", subject: "initial commit" },
+              ],
+              stashes: [{ ref: "stash@{0}", message: "WIP: saved work" }],
+            }),
+          };
+        }
+        if (remoteCmd.includes("'checkout'") && remoteCmd.includes("'-b'")) {
+          activeBranch = "feat/new-ui";
+          return { code: 0, signal: null, stdout: "", stderr: "" };
+        }
+        if (remoteCmd.includes("'show'") && remoteCmd.includes("abc1234567890abcdef")) {
+          return {
+            code: 0,
+            signal: null,
+            stderr: "",
+            stdout: "diff --git a/README.md b/README.md\n@@ -1,1 +1,2 @@\n # App\n+Updated",
+          };
+        }
+        return { code: 0, signal: null, stdout: "", stderr: "" };
+      },
+    }),
+  });
+
+  await app.waitFor("id:git-tab-branches");
+  await app.press("id:git-tab-branches");
+  await app.waitFor("text:feat/other");
+
+  await app.type("id:git-new-branch-input", "feat/new-ui");
+  await app.press("id:git-create-branch-btn");
+  await app.waitFor("text:feat/new-ui");
+
+  await app.press("id:git-tab-history");
+  await app.waitFor("text:STASHES (1)");
+  await app.press("id:git-commit-row-abc1234");
+  await app.waitFor("id:git-diff-viewer");
+  await app.waitFor("text:+Updated");
+
+  await app.press("id:git-close-btn");
+  await app.waitUntil(() => !app.shows("id:git-sidebar-root"));
+
+  await app.press("id:toggle-git-sidebar-btn");
+  await app.waitFor("id:git-sidebar-root");
 });

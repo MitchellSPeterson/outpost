@@ -14,6 +14,7 @@ export type IconName =
   | "edit"
   | "pin"
   | "panel-left"
+  | "panel-right"
   | "search"
   | "sparkles"
   | "copy"
@@ -25,6 +26,16 @@ export type IconName =
   | "monitor"
   | "lock"
   | "download"
+  | "upload"
+  | "arrow-down"
+  | "minus"
+  | "undo"
+  | "archive"
+  | "file-diff"
+  | "maximize"
+  | "git-branch"
+  | "git-commit"
+  | "git-merge"
   | "alert"
   | "external-link";
 
@@ -88,6 +99,10 @@ const ICON_PATHS: Record<IconName, string[]> = {
     "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5z",
     "M9 3v18",
   ],
+  "panel-right": [
+    "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5z",
+    "M15 3v18",
+  ],
   search: ["M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z", "M21 21l-4.3-4.3"],
   sparkles: [
     "M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z",
@@ -126,6 +141,51 @@ const ICON_PATHS: Record<IconName, string[]> = {
     "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
     "M7 10l5 5 5-5",
     "M12 15V3",
+  ],
+  upload: [
+    "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
+    "M17 8l-5-5-5 5",
+    "M12 3v12",
+  ],
+  "arrow-down": ["M12 5v14", "M19 12l-7 7-7-7"],
+  minus: ["M5 12h14"],
+  undo: [
+    "M3 7v6h6",
+    "M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13",
+  ],
+  archive: [
+    "M3 4h18v4H3z",
+    "M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8",
+    "M10 12h4",
+  ],
+  "file-diff": [
+    "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z",
+    "M14 2v6h6",
+    "M9 13h6",
+    "M12 10v6",
+    "M9 19h6",
+  ],
+  maximize: [
+    "M15 3h6v6",
+    "M9 21H3v-6",
+    "M21 3l-7 7",
+    "M3 21l7-7",
+  ],
+  "git-branch": [
+    "M6 3v12",
+    "M18 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+    "M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+    "M18 12a9 9 0 0 1-9 9",
+  ],
+  "git-commit": [
+    "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+    "M3 12h6",
+    "M15 12h6",
+  ],
+  "git-merge": [
+    "M18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+    "M6 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+    "M6 21V9a9 9 0 0 0 9 9",
   ],
   alert: [
     "M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z",

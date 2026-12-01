@@ -7,6 +7,7 @@ import { FolderDialog } from "./src/components/dialogs/FolderDialog";
 import { ImportSshDialog } from "./src/components/dialogs/ImportSshDialog";
 import { MachineDialog } from "./src/components/dialogs/MachineDialog";
 import { ProjectDialog } from "./src/components/dialogs/ProjectDialog";
+import { GitSidebar } from "./src/components/git/GitSidebar";
 import { ProjectWorkspace } from "./src/components/ProjectWorkspace";
 import { Sidebar } from "./src/components/Sidebar";
 import type { Machine, Project, SavedFolder } from "./src/store/types";
@@ -15,15 +16,19 @@ import {
   closeAllSessions,
   closeSession,
   commandPaletteOpen,
+  gitSidebarOpen,
+  gitSidebarWidth,
   initWorkspace,
   machinesLocked,
   openSshSession,
   selectedMachine,
   selectedProject,
   setCommandPaletteOpen,
+  setGitSidebarWidth,
   setSidebarWidth,
   sidebarOpen,
   sidebarWidth,
+  toggleGitSidebar,
   toggleSidebar,
   workspaceReady,
 } from "./src/store/workspace";
@@ -101,6 +106,7 @@ function App() {
     "ctrl+shift+p": () => setCommandPaletteOpen(!commandPaletteOpen()),
     "ctrl+shift+k": () => setCommandPaletteOpen(!commandPaletteOpen()),
     "ctrl+shift+b": () => toggleSidebar(),
+    "ctrl+shift+g": () => toggleGitSidebar(),
     "ctrl+shift+n": () => openNewProjectDialog(),
     "ctrl+shift+t": () => {
       const proj = selectedProject();
@@ -175,7 +181,7 @@ function App() {
                 onEditFolder={openEditFolderDialog}
               />
             </ResizablePanel>
-            <ResizablePanel minSize={420}>
+            <ResizablePanel minSize={360}>
               <ProjectWorkspace
                 onNewProject={openNewProjectDialog}
                 onAddMachine={openNewMachineDialog}
@@ -183,6 +189,16 @@ function App() {
                 onAddFolder={openAddFolderDialog}
                 onEditFolder={openEditFolderDialog}
               />
+            </ResizablePanel>
+            <ResizablePanel
+              visible={Boolean(selectedProject()) && gitSidebarOpen()}
+              fixed
+              size={gitSidebarWidth()}
+              minSize={280}
+              maxSize={560}
+              onResize={({ size }) => setGitSidebarWidth(size)}
+            >
+              <GitSidebar />
             </ResizablePanel>
           </ResizablePanelGroup>
         </If>

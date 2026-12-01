@@ -61,11 +61,11 @@ function splitHostTarget(rawHost: string): { inlineUser: string | null; bareHost
   };
 }
 
-function escapePosixSingle(value: string): string {
+export function escapePosixSingle(value: string): string {
   return value.replace(/'/g, "'\"'\"'");
 }
 
-function escapePowershellSingle(value: string): string {
+export function escapePowershellSingle(value: string): string {
   return value.replace(/'/g, "''");
 }
 
@@ -119,37 +119,17 @@ function buildRemoteFolderCommand(
   return `cmd /k "cd /d \\"${folder}\\" || echo [outpost] Folder not found"`;
 }
 
-/**
- * Builds OpenSSH CLI arguments for `options`.
- * In `"embedded"` mode, `-tt` forces remote PTY allocation over `process.spawn` pipes.
- * In `"console"` mode, `-t` is passed only when launching into a saved folder command.
- */
-export function buildSshArgs(
-  options: SshConnectOptions,
-  mode: SshLaunchMode = "embedded",
-): string[] {
+function buildConnectionArgs(options: SshConnectOptions): {
+  args: string[];
+  destination: string;
+} {
   const { inlineUser, bareHost } = splitHostTarget(options.host);
   const explicitRaw = options.user?.trim() ?? "";
   const explicitUser = explicitRaw ? validateToken(explicitRaw, "SSH user", true) : null;
   const effectiveUser = explicitUser ?? inlineUser;
   const destination = effectiveUser ? `${effectiveUser}@${bareHost}` : bareHost;
 
-  const cleanFolder = options.folder?.trim() || null;
-  const shell: RemoteShell = options.remoteShell ?? "posix";
-  const cols = clampDim(options.cols, 120, 20, 500);
-  const rows = clampDim(options.rows, 32, 5, 200);
-  const remoteCommand = buildRemoteFolderCommand(cleanFolder, shell, mode, cols, rows);
-
   const args: string[] = [];
-  if (mode === "embedded") {
-    args.push("-tt");
-  } else if (remoteCommand !== null) {
-    args.push("-t");
-  }
-  if (options.verbose) {
-    args.push("-v");
-  }
-
   if (options.port !== null && options.port !== undefined) {
     if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65535) {
       throw new Error("SSH port must be between 1 and 65535.");
@@ -176,11 +156,66 @@ export function buildSshArgs(
     }
   }
 
-  args.push("--", destination);
+  return { args, destination };
+}
+
+/**
+ * Builds OpenSSH CLI arguments for `options`.
+ * In `"embedded"` mode, `-tt` forces remote PTY allocation over `process.spawn` pipes.
+ * In `"console"` mode, `-t` is passed only when launching into a saved folder command.
+ */
+export function buildSshArgs(
+  options: SshConnectOptions,
+  mode: SshLaunchMode = "embedded",
+): string[] {
+  const conn = buildConnectionArgs(options);
+
+  const cleanFolder = options.folder?.trim() || null;
+  const shell: RemoteShell = options.remoteShell ?? "posix";
+  const cols = clampDim(options.cols, 120, 20, 500);
+  const rows = clampDim(options.rows, 32, 5, 200);
+  const remoteCommand = buildRemoteFolderCommand(cleanFolder, shell, mode, cols, rows);
+
+  const args: string[] = [];
+  if (mode === "embedded") {
+    args.push("-tt");
+  } else if (remoteCommand !== null) {
+    args.push("-t");
+  }
+  if (options.verbose) {
+    args.push("-v");
+  }
+
+  args.push(...conn.args, "--", conn.destination);
   if (remoteCommand !== null) {
     args.push(remoteCommand);
   }
   return args;
+}
+
+/**
+ * Builds non-interactive OpenSSH CLI arguments for running a single remote command
+ * (used for remote Git status, diffs, and actions).
+ */
+export function buildSshExecArgs(
+  options: SshConnectOptions,
+  remoteCommand: string,
+): string[] {
+  if (!remoteCommand.trim()) {
+    throw new Error("Remote command cannot be empty.");
+  }
+  const conn = buildConnectionArgs(options);
+  return [
+    "-T",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=10",
+    ...conn.args,
+    "--",
+    conn.destination,
+    remoteCommand,
+  ];
 }
 
 function quotePreviewArg(arg: string): string {

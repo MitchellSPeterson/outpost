@@ -8,12 +8,15 @@ import {
   machinesLocked,
   openSshSession,
   projects,
+  selectedProject,
   selectSession,
   sessions,
   setAppearance,
   setCommandPaletteOpen,
+  toggleGitSidebar,
   toggleSidebar,
 } from "../store/workspace";
+import { refreshProjectGit } from "../store/git";
 
 export function CommandPalette(props: {
   onNewProject: () => void;
@@ -85,6 +88,19 @@ export function CommandPalette(props: {
       group: "Actions",
       shortcut: "ctrl+shift+b",
     });
+    if (selectedProject()) {
+      out.push({
+        id: "action:toggle-git-sidebar",
+        label: "Toggle Git Sidebar",
+        group: "Actions",
+        shortcut: "ctrl+shift+g",
+      });
+      out.push({
+        id: "action:refresh-git",
+        label: "Refresh Git Status",
+        group: "Actions",
+      });
+    }
     out.push({
       id: "action:cycle-theme",
       label: `Cycle Appearance (current: ${appearance()})`,
@@ -146,6 +162,14 @@ export function CommandPalette(props: {
       case "action:toggle-sidebar":
         toggleSidebar();
         break;
+      case "action:toggle-git-sidebar":
+        toggleGitSidebar();
+        break;
+      case "action:refresh-git": {
+        const proj = selectedProject();
+        if (proj) void refreshProjectGit(proj.id);
+        break;
+      }
       case "action:cycle-theme": {
         const order = ["system", "dark", "light"] as const;
         const idx = order.indexOf(appearance());
