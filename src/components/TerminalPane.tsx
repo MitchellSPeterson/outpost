@@ -6,6 +6,7 @@ import {
   clearTerminalSession,
   closeSession,
   machineById,
+  openExternalConsoleSession,
   reconnectSession,
   resizeTerminalSession,
   sendTerminalInput,
@@ -91,6 +92,22 @@ export function TerminalPane(props: {
 
         <View class="flex-row items-center gap-1">
           <Button
+            testID={`console-session-${props.session.id}`}
+            variant="ghost"
+            size="xs"
+            accessibilityLabel="Open in Windows Console"
+            onPress={() =>
+              void openExternalConsoleSession({
+                machineId: props.session.machineId,
+                folderPath: props.session.folderPath,
+                folderLabel: props.session.folderLabel,
+              })
+            }
+          >
+            <Icon name="external-link" size={12} tone="muted-foreground" />
+            <Text class="text-xs text-muted-foreground">Console</Text>
+          </Button>
+          <Button
             variant="ghost"
             size="xs"
             accessibilityLabel="Copy SSH command"
@@ -147,17 +164,32 @@ export function TerminalPane(props: {
 
       {/* Exit / error bar */}
       <If when={props.session.status === "exited" || props.session.status === "error"}>
-        <View class="flex-row items-center justify-between border-t border-border bg-card px-3 py-2">
-          <Text class="text-xs text-muted-foreground">
+        <View class="flex-row items-center justify-between gap-2 border-t border-border bg-card px-3 py-2">
+          <Text class="flex-1 text-xs text-muted-foreground">
             {props.session.errorMessage ??
-              `SSH session exited${props.session.exitCode !== undefined && props.session.exitCode !== null ? ` (code ${props.session.exitCode})` : ""}.`}
+              `SSH session exited${props.session.exitCode !== undefined && props.session.exitCode !== null ? ` (code ${props.session.exitCode})` : ""}.`}{" "}
+            If this host requires a password or host-key prompt, use Open in Console.
           </Text>
-          <Button
-            variant="primary"
-            size="xs"
-            label="Reconnect"
-            onPress={() => void reconnectSession(props.session.id)}
-          />
+          <View class="flex-row items-center gap-1.5">
+            <Button
+              variant="secondary"
+              size="xs"
+              label="Open in Console"
+              onPress={() =>
+                void openExternalConsoleSession({
+                  machineId: props.session.machineId,
+                  folderPath: props.session.folderPath,
+                  folderLabel: props.session.folderLabel,
+                })
+              }
+            />
+            <Button
+              variant="primary"
+              size="xs"
+              label="Reconnect"
+              onPress={() => void reconnectSession(props.session.id)}
+            />
+          </View>
         </View>
       </If>
     </View>

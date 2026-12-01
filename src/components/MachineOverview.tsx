@@ -11,6 +11,7 @@ import {
   deleteMachine,
   deleteSavedFolder,
   machinesLocked,
+  openExternalConsoleSession,
   openSshSession,
   togglePinFolder,
 } from "../store/workspace";
@@ -86,6 +87,19 @@ export function MachineOverview(props: {
                 <Icon name="terminal" size={14} tone="primary-foreground" />
                 <Text class="text-sm font-medium text-primary-foreground">
                   SSH to Home (~)
+                </Text>
+              </Button>
+              <Button
+                testID="overview-console-home-btn"
+                variant="secondary"
+                size="md"
+                onPress={() =>
+                  void openExternalConsoleSession({ machineId: props.machine.id })
+                }
+              >
+                <Icon name="external-link" size={14} tone="foreground" />
+                <Text class="text-sm font-medium text-foreground">
+                  Console
                 </Text>
               </Button>
               <If when={!machinesLocked()}>
@@ -194,6 +208,24 @@ export function MachineOverview(props: {
                         <Icon name="play" size={12} tone="primary-foreground" />
                         <Text class="text-xs font-medium text-primary-foreground">
                           SSH
+                        </Text>
+                      </Button>
+                      <Button
+                        testID={`overview-folder-console-${folder().id}`}
+                        variant="secondary"
+                        size="sm"
+                        accessibilityLabel={`Open ${folder().label} in Console`}
+                        onPress={() =>
+                          void openExternalConsoleSession({
+                            machineId: props.machine.id,
+                            folderPath: folder().path,
+                            folderLabel: folder().label,
+                          })
+                        }
+                      >
+                        <Icon name="external-link" size={12} tone="foreground" />
+                        <Text class="text-xs font-medium text-foreground">
+                          Console
                         </Text>
                       </Button>
                       <Button

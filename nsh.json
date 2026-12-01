@@ -16,17 +16,33 @@
     }
   },
   "theme": "theme.json",
-  "dependencies": {
-    "outpost-native": {
-      "path": "ext/outpost-native"
-    }
-  },
   "capabilities": {
     "clipboard": true,
     "homeDir": true,
     "application": true,
     "windows": {
       "kinds": ["normal", "dialog", "panel", "popup"]
+    },
+    "fs": {
+      "read": ["${dataDir}", "${pluginDir}", "${homeDir}"],
+      "write": ["${dataDir}"]
+    },
+    "process": {
+      "execute": [
+        "ssh",
+        "ssh.exe",
+        "wt",
+        "wt.exe",
+        "cmd.exe",
+        "powershell.exe"
+      ],
+      "env": [
+        "SSH_AUTH_SOCK",
+        "USERNAME",
+        "USERDOMAIN",
+        "APPDATA",
+        "LOCALAPPDATA"
+      ]
     }
   }
 }

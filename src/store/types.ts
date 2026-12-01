@@ -1,4 +1,4 @@
-import type { RemoteShell } from "outpost-native";
+import type { RemoteShell } from "../ssh/args";
 
 export type { RemoteShell };
 

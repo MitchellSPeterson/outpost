@@ -1,8 +1,8 @@
 # Outpost
 
-Outpost is a Windows desktop SSH workspace inspired by T3 Code and Codex, built with [Native Shell](https://nsh.dev/) (`nsh`).
+Outpost is a Windows desktop SSH workspace inspired by T3 Code and Codex, built in pure TSX on [Native Shell](https://nsh.dev/) (`nsh`).
 
-It locks SSH connections down to a pre-defined machine list, keeps SSH usernames optional (supporting bare hosts, `username@host`, and separate user overrides), saves per-machine folders for one-click SSH, groups sessions under Projects, and includes an integration point for a work AI chat tool.
+It runs directly on Native Shell's prebuilt Windows runtime, so **no Rust toolchain and no Visual Studio Build Tools (`link.exe`) are required**.
 
 ## Features
 
@@ -10,42 +10,33 @@ It locks SSH connections down to a pre-defined machine list, keeps SSH usernames
 - **Flexible SSH target formats.** Leave the SSH user blank to fall back to `~/.ssh/config` or your Windows username, write `username@host` (including `DOMAIN\user@host` or `user@corp.local@host`), or set a separate SSH user override.
 - **Saved folders per machine.** Store directories like `/srv/api`, `~/workspace`, or `C:\work\repo` on each machine, pin favorites, and open an interactive shell straight into that directory. Targets support POSIX shells, Windows PowerShell, and Windows `cmd.exe`.
 - **Projects.** Bind a named project to a pre-defined machine and remote folder, with collapsible live SSH session tabs under each project.
-- **Real Windows ConPTY terminals.** The Rust extension in `ext/outpost-native` spawns OpenSSH (`ssh.exe`) inside a native pseudo-terminal (`portable-pty`) and streams UTF-8 output into Native Shell's `Terminal` view.
+- **Embedded terminal plus Windows Console pop-out.** Launch `ssh -tt` inside Native Shell's built-in `Terminal` view, or click **Open in Console** to launch Windows Terminal (`wt`, with fallback to `cmd.exe`) when a host needs interactive password/MFA prompts or full-screen terminal tools.
 - **AI chat hook.** Each project includes an AI Chat tab wired through `AiChatProvider` in `src/ai/provider.ts` and `registerAiProvider` in `src/ai/registry.ts`.
 
 ## Windows prerequisites
 
-Because Outpost compiles a native Rust extension (`ext/outpost-native`), building or running on Windows requires the MSVC C++ linker (`link.exe`):
-
-1. Windows 10 1809+ or Windows 11 with the built-in OpenSSH Client (`C:\Windows\System32\OpenSSH\ssh.exe`).
-2. [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the **Desktop development with C++** workload (required by Rust's `x86_64-pc-windows-msvc` target for `link.exe`):
-
-```powershell
-winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
-```
-
-3. [Rust](https://rustup.rs/) (stable MSVC toolchain).
-4. [Native Shell CLI](https://nsh.dev/docs/installation) (`v0.7.2` or newer):
+- Windows 10 1809+ or Windows 11 with the built-in OpenSSH Client (`C:\Windows\System32\OpenSSH\ssh.exe`).
+- [Native Shell CLI](https://nsh.dev/docs/installation) (`v0.7.2` or newer):
 
 ```powershell
 irm https://nsh.dev/install.ps1 | iex
 ```
 
-Open a new PowerShell window after installing Visual Studio Build Tools, Rust, and `nsh`.
+Open a new PowerShell window after installing `nsh`. No Rust or Visual Studio installation is needed.
 
 ## Running and packaging on Windows
 
 ```powershell
-# Type-check Rust and TSX
+# Type-check TSX
 nsh check
 
-# Run Rust unit/PTY tests and headless TSX tests
+# Run unit and headless TSX tests
 nsh test
 
 # Launch the Windows desktop app
 nsh run --target windows
 
-# Build a distributable Windows folder and Outpost.zip under dist\
+# Build a standalone Windows folder and Outpost.zip under dist\
 nsh package --target windows -o dist
 ```
 
@@ -53,8 +44,8 @@ nsh package --target windows -o dist
 
 Outpost looks for `machines.json` in two places on Windows, in order:
 
-1. Next to `Outpost.exe` (sidecar file for team distribution).
-2. `%APPDATA%\dev.mitchellpeterson.outpost\machines.json` (per-user config).
+1. Next to `App.tsx` / `Outpost.exe` (`${pluginDir}/machines.json`, sidecar file for team distribution).
+2. The app's data directory (`${dataDir}/machines.json`, per-user config).
 
 See [`machines.example.json`](machines.example.json) for a working template. Setting `"locked": true` in a sidecar `machines.json` disables adding, editing, or removing machines in the UI while keeping per-machine saved folders writable in local storage.
 

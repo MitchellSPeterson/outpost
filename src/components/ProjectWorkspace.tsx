@@ -13,6 +13,7 @@ import {
   clearActionError,
   closeSession,
   machineById,
+  openExternalConsoleSession,
   openSshSession,
   selectedMachine,
   selectedProject,
@@ -306,28 +307,51 @@ export function ProjectWorkspace(props: {
                                 </Text>
                               </View>
 
-                              <Button
-                                testID="open-project-ssh-btn"
-                                variant="primary"
-                                size="md"
-                                onPress={() =>
-                                  void openSshSession({
-                                    machineId: proj().machineId,
-                                    folderPath: proj().folderPath,
-                                    folderLabel: proj().folderLabel,
-                                    projectId: proj().id,
-                                  })
-                                }
-                              >
-                                <Icon
-                                  name="terminal"
-                                  size={14}
-                                  tone="primary-foreground"
-                                />
-                                <Text class="text-sm font-medium text-primary-foreground">
-                                  Open SSH Terminal
-                                </Text>
-                              </Button>
+                              <View class="flex-row items-center gap-2">
+                                <Button
+                                  testID="open-project-ssh-btn"
+                                  variant="primary"
+                                  size="md"
+                                  onPress={() =>
+                                    void openSshSession({
+                                      machineId: proj().machineId,
+                                      folderPath: proj().folderPath,
+                                      folderLabel: proj().folderLabel,
+                                      projectId: proj().id,
+                                    })
+                                  }
+                                >
+                                  <Icon
+                                    name="terminal"
+                                    size={14}
+                                    tone="primary-foreground"
+                                  />
+                                  <Text class="text-sm font-medium text-primary-foreground">
+                                    Open SSH Terminal
+                                  </Text>
+                                </Button>
+                                <Button
+                                  testID="open-project-console-btn"
+                                  variant="secondary"
+                                  size="md"
+                                  onPress={() =>
+                                    void openExternalConsoleSession({
+                                      machineId: proj().machineId,
+                                      folderPath: proj().folderPath,
+                                      folderLabel: proj().folderLabel,
+                                    })
+                                  }
+                                >
+                                  <Icon
+                                    name="external-link"
+                                    size={14}
+                                    tone="foreground"
+                                  />
+                                  <Text class="text-sm font-medium text-foreground">
+                                    Open in Console
+                                  </Text>
+                                </Button>
+                              </View>
                             </View>
 
                             <If when={boundMachine()}>

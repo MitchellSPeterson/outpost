@@ -25,7 +25,8 @@ export type IconName =
   | "monitor"
   | "lock"
   | "download"
-  | "alert";
+  | "alert"
+  | "external-link";
 
 export type IconTone =
   | "foreground"
@@ -130,6 +131,11 @@ const ICON_PATHS: Record<IconName, string[]> = {
     "M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z",
     "M12 9v4",
     "M12 17h.01",
+  ],
+  "external-link": [
+    "M15 3h6v6",
+    "M10 14L21 3",
+    "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",
   ],
 };
 

@@ -1,6 +1,6 @@
-import { effect, Scroll, signal, Text, View } from "nsh";
+import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Checkbox } from "nsh/base";
-import { type DiscoveredHost, Ssh } from "outpost-native";
+import { type DiscoveredHost, readLocalSshConfig } from "../../ssh/config";
 import { importDiscoveredHosts } from "../../store/workspace";
 import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
@@ -15,14 +15,22 @@ export function ImportSshDialog(props: {
 
   effect(() => {
     if (!props.open) return;
-    try {
-      const hosts = Ssh.parseSshConfig();
-      discovered.set(hosts);
-      selectedAliases.set(hosts.map((h) => h.alias));
-    } catch {
-      discovered.set([]);
-      selectedAliases.set([]);
-    }
+    let cancelled = false;
+    cleanup(() => {
+      cancelled = true;
+    });
+    void (async () => {
+      try {
+        const hosts = await readLocalSshConfig();
+        if (cancelled) return;
+        discovered.set(hosts);
+        selectedAliases.set(hosts.map((h) => h.alias));
+      } catch {
+        if (cancelled) return;
+        discovered.set([]);
+        selectedAliases.set([]);
+      }
+    })();
   });
 
   const toggleAlias = (alias: string, checked: boolean) => {

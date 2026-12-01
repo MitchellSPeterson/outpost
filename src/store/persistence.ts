@@ -1,5 +1,5 @@
 import { Storage } from "nsh";
-import { type MachineConfig, type SavedFolderConfig, Ssh } from "outpost-native";
+import { loadMachinesConfig, saveMachinesConfig } from "../ssh/machinesFile";
 import type { AppearancePref, Machine, Project, SavedFolder } from "./types";
 
 const STORAGE_KEY = "outpost:v1:state";
@@ -19,50 +19,6 @@ export interface LoadedWorkspaceState {
   persisted: PersistedWorkspaceState;
   locked: boolean;
   configSourcePath: string | null;
-}
-
-function normalizeFolder(folder: SavedFolderConfig): SavedFolder {
-  return {
-    id: folder.id,
-    label: folder.label,
-    path: folder.path,
-    pinned: Boolean(folder.pinned),
-  };
-}
-
-function normalizeMachine(machine: MachineConfig): Machine {
-  return {
-    id: machine.id,
-    name: machine.name,
-    host: machine.host,
-    user: machine.user ?? undefined,
-    port: machine.port ?? undefined,
-    identityFile: machine.identityFile ?? undefined,
-    remoteShell: machine.remoteShell ?? "posix",
-    description: machine.description ?? undefined,
-    extraArgs: machine.extraArgs ?? undefined,
-    savedFolders: (machine.savedFolders ?? []).map(normalizeFolder),
-  };
-}
-
-export function toMachineConfigs(machines: readonly Machine[]): MachineConfig[] {
-  return machines.map((m) => ({
-    id: m.id,
-    name: m.name,
-    host: m.host,
-    user: m.user?.trim() ? m.user.trim() : null,
-    port: m.port ?? null,
-    identityFile: m.identityFile?.trim() ? m.identityFile.trim() : null,
-    remoteShell: m.remoteShell ?? "posix",
-    description: m.description?.trim() ? m.description.trim() : null,
-    extraArgs: m.extraArgs && m.extraArgs.length > 0 ? m.extraArgs : null,
-    savedFolders: m.savedFolders.map((f) => ({
-      id: f.id,
-      label: f.label,
-      path: f.path,
-      pinned: Boolean(f.pinned),
-    })),
-  }));
 }
 
 export function seedStarterState(): PersistedWorkspaceState {
@@ -157,13 +113,13 @@ export async function loadInitialWorkspaceState(): Promise<LoadedWorkspaceState>
     stored = null;
   }
 
-  let diskConfig: ReturnType<typeof Ssh.loadMachinesConfig> = {
+  let diskConfig: Awaited<ReturnType<typeof loadMachinesConfig>> = {
     sourcePath: null,
     locked: false,
     machines: [],
   };
   try {
-    diskConfig = Ssh.loadMachinesConfig();
+    diskConfig = await loadMachinesConfig();
   } catch {
     diskConfig = { sourcePath: null, locked: false, machines: [] };
   }
@@ -175,22 +131,21 @@ export async function loadInitialWorkspaceState(): Promise<LoadedWorkspaceState>
   if (diskConfig.locked) {
     const storedById = new Map((storedMachines ?? []).map((m) => [m.id, m]));
     machines = diskConfig.machines.map((diskMachine) => {
-      const normalized = normalizeMachine(diskMachine);
-      const savedUserMachine = storedById.get(normalized.id);
+      const savedUserMachine = storedById.get(diskMachine.id);
       return savedUserMachine
         ? {
-            ...normalized,
+            ...diskMachine,
             savedFolders: mergeFolders(
-              normalized.savedFolders,
+              diskMachine.savedFolders,
               savedUserMachine.savedFolders ?? [],
             ),
           }
-        : normalized;
+        : diskMachine;
     });
   } else if (storedMachines !== null) {
     machines = storedMachines;
   } else if (diskConfig.machines.length > 0) {
-    machines = diskConfig.machines.map(normalizeMachine);
+    machines = diskConfig.machines;
   } else {
     machines = starter.machines;
   }
@@ -255,7 +210,7 @@ export async function persistWorkspaceState(
 
   if (!locked) {
     try {
-      Ssh.saveMachinesConfig(toMachineConfigs(state.machines), false);
+      await saveMachinesConfig(state.machines, false);
     } catch {
       // Ignore write errors in locked/headless test environments.
     }

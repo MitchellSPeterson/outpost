@@ -8,7 +8,7 @@ machines, saved folders, and project context stay easy to scan across long sessi
 
 ## Target platform
 
-- **Windows desktop** (Win32 / Direct2D via Native Shell):
+- **Windows desktop** (Win32 / Direct2D via Native Shell prebuilt TSX runtime, no Rust toolchain required):
   - Custom `TitleBar` (`height: 40`, `titleBar.style: "hidden"`) keeps native Windows caption buttons clear.
   - Resizable two-column desktop split (`Sidebar` 220..420pt, default 280pt; workspace fills the remainder).
   - Terminal-safe keyboard shortcuts using `Ctrl+Shift+*` so standard shell keys (`Ctrl+C`, `Ctrl+D`, `Ctrl+K`, `Ctrl+L`, `Ctrl+R`, `Ctrl+W`, `Ctrl+Z`, `Tab`, `Escape`) reach the remote shell untouched.

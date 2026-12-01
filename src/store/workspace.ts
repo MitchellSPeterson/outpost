@@ -1,12 +1,15 @@
 import { batch, setColorScheme, signal } from "nsh";
 import type { TerminalRef } from "nsh/base";
-import {
-  type DiscoveredHost,
-  Ssh,
-  type SshConnectOptions,
-  type SshSession,
-} from "outpost-native";
 import { activeAiProvider } from "../ai/registry";
+import type { SshConnectOptions } from "../ssh/args";
+import {
+  buildSshPreview,
+  connectEmbeddedSsh,
+  detectSshBinary,
+  openInExternalConsole,
+  type SshSessionHandle,
+} from "../ssh/client";
+import type { DiscoveredHost } from "../ssh/config";
 import {
   loadInitialWorkspaceState,
   type PersistedWorkspaceState,
@@ -25,7 +28,7 @@ import {
 } from "./types";
 
 interface LivePtyEntry {
-  handle?: SshSession;
+  handle?: SshSessionHandle;
   termRef?: TerminalRef;
   pendingChunks: string[];
   cols: number;
@@ -221,7 +224,7 @@ export function selectSession(sessionId: string) {
 export async function initWorkspace(): Promise<void> {
   closeAllSessions();
   try {
-    sshBinarySignal.set(Ssh.detectSshBinary());
+    sshBinarySignal.set(await detectSshBinary());
   } catch {
     sshBinarySignal.set(null);
   }
@@ -276,12 +279,13 @@ export function closeAllSessions() {
   activeChatControllers.clear();
 }
 
-export function buildPreviewForMachine(
+function buildSshOptions(
   machine: Machine,
   folderPath?: string | null,
-): string {
-  const target = parseMachineTarget(machine);
-  const options: SshConnectOptions = {
+  cols?: number,
+  rows?: number,
+): SshConnectOptions {
+  return {
     host: machine.host.trim(),
     user: machine.user?.trim() ? machine.user.trim() : null,
     port: machine.port ?? null,
@@ -289,9 +293,19 @@ export function buildPreviewForMachine(
     folder: folderPath?.trim() ? folderPath.trim() : null,
     remoteShell: machine.remoteShell ?? "posix",
     extraArgs: machine.extraArgs ?? null,
+    cols: cols ?? null,
+    rows: rows ?? null,
   };
+}
+
+export function buildPreviewForMachine(
+  machine: Machine,
+  folderPath?: string | null,
+): string {
+  const target = parseMachineTarget(machine);
+  const options = buildSshOptions(machine, folderPath);
   try {
-    return Ssh.buildCommandPreview(options);
+    return buildSshPreview(options, "console");
   } catch {
     return folderPath ? `ssh -t ${target.target} (cd ${folderPath})` : `ssh ${target.target}`;
   }
@@ -334,20 +348,10 @@ async function startSessionProcess(
   const entry = liveSessions.get(sessionId);
   if (!entry) return;
 
-  const options: SshConnectOptions = {
-    host: machine.host.trim(),
-    user: machine.user?.trim() ? machine.user.trim() : null,
-    port: machine.port ?? null,
-    identityFile: machine.identityFile?.trim() ? machine.identityFile.trim() : null,
-    folder: folderPath?.trim() ? folderPath.trim() : null,
-    remoteShell: machine.remoteShell ?? "posix",
-    extraArgs: machine.extraArgs ?? null,
-    cols: entry.cols,
-    rows: entry.rows,
-  };
+  const options = buildSshOptions(machine, folderPath, entry.cols, entry.rows);
 
   try {
-    const handle = await Ssh.connect(
+    const handle = await connectEmbeddedSsh(
       options,
       (chunk) => {
         pushTerminalOutput(sessionId, chunk);
@@ -400,7 +404,7 @@ async function startSessionProcess(
 }
 
 /**
- * Opens an SSH terminal session strictly for a pre-defined machine.
+ * Opens an embedded SSH terminal session strictly for a pre-defined machine.
  * Ad-hoc arbitrary host strings are intentionally refused.
  */
 export async function openSshSession(params: {
@@ -458,6 +462,37 @@ export async function openSshSession(params: {
 
   await startSessionProcess(sessionId, machine, folderPath);
   return sessionId;
+}
+
+/**
+ * Opens an external Windows Terminal or cmd.exe console window strictly for
+ * a pre-defined machine, for password/MFA prompts or full-screen TUIs.
+ */
+export async function openExternalConsoleSession(params: {
+  machineId: string;
+  folderPath?: string;
+  folderLabel?: string;
+}): Promise<boolean> {
+  const machine = machineById(params.machineId);
+  if (!machine) {
+    actionErrorSignal.set(
+      "Cannot connect: only pre-defined machines can be launched.",
+    );
+    return false;
+  }
+
+  actionErrorSignal.set(null);
+  const folderPath = params.folderPath?.trim() || undefined;
+  const title = buildSessionTitle(machine, params.folderLabel, folderPath);
+
+  try {
+    await openInExternalConsole(buildSshOptions(machine, folderPath), title);
+    return true;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    actionErrorSignal.set(message);
+    return false;
+  }
 }
 
 export function attachTerminalRef(sessionId: string, ref: TerminalRef) {
