@@ -15,13 +15,23 @@ It locks SSH connections down to a pre-defined machine list, keeps SSH usernames
 
 ## Windows prerequisites
 
-- Windows 10 1809+ or Windows 11 with the built-in OpenSSH Client (`C:\Windows\System32\OpenSSH\ssh.exe`).
-- [Rust](https://rustup.rs/) (stable MSVC toolchain).
-- [Native Shell CLI](https://nsh.dev/docs/installation) (`v0.7.2` or newer):
+Because Outpost compiles a native Rust extension (`ext/outpost-native`), building or running on Windows requires the MSVC C++ linker (`link.exe`):
+
+1. Windows 10 1809+ or Windows 11 with the built-in OpenSSH Client (`C:\Windows\System32\OpenSSH\ssh.exe`).
+2. [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the **Desktop development with C++** workload (required by Rust's `x86_64-pc-windows-msvc` target for `link.exe`):
+
+```powershell
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
+
+3. [Rust](https://rustup.rs/) (stable MSVC toolchain).
+4. [Native Shell CLI](https://nsh.dev/docs/installation) (`v0.7.2` or newer):
 
 ```powershell
 irm https://nsh.dev/install.ps1 | iex
 ```
+
+Open a new PowerShell window after installing Visual Studio Build Tools, Rust, and `nsh`.
 
 ## Running and packaging on Windows
 

@@ -230,10 +230,8 @@ pub fn spawn_pty_command(
                     let code = status.exit_code();
                     let message = if status.success() {
                         "SSH session closed normally.".to_owned()
-                    } else if let Some(sig) = status.signal() {
-                        format!("SSH session terminated by signal {sig}.")
                     } else {
-                        format!("SSH session exited with code {code}.")
+                        format!("SSH session exited ({status}).")
                     };
                     SshExitEvent {
                         code: Some(code),
@@ -254,6 +252,8 @@ pub fn spawn_pty_command(
 
 #[cfg(test)]
 mod tests {
+    use std::{sync::mpsc, thread, time::Duration};
+
     use super::{PtyEvent, spawn_pty_command};
 
     #[test]
@@ -273,16 +273,36 @@ mod tests {
         );
 
         let (handle, mut rx) = spawn_pty_command(program, &args, 80, 24).unwrap();
-        let mut output = String::new();
-        let mut exit_code = None;
+        let (test_tx, test_rx) = mpsc::channel();
+        let writer_handle = handle.clone();
+        thread::spawn(move || {
+            while let Some(ev) = rx.blocking_recv() {
+                if let PtyEvent::Data(ref chunk) = ev
+                    && chunk.contains("\x1b[6n")
+                {
+                    let _ = writer_handle.write("\x1b[1;1R");
+                }
+                let is_exit = matches!(ev, PtyEvent::Exit(_));
+                if test_tx.send(ev).is_err() || is_exit {
+                    break;
+                }
+            }
+        });
 
-        while let Some(ev) = rx.blocking_recv() {
-            match ev {
-                PtyEvent::Data(chunk) => output.push_str(&chunk),
-                PtyEvent::Exit(ev) => {
+        let mut output = String::new();
+        let exit_code: Option<u32>;
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+
+        loop {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            assert!(!remaining.is_zero(), "timed out waiting for PTY output: {output:?}");
+            match test_rx.recv_timeout(remaining) {
+                Ok(PtyEvent::Data(chunk)) => output.push_str(&chunk),
+                Ok(PtyEvent::Exit(ev)) => {
                     exit_code = ev.code;
                     break;
                 }
+                Err(_) => panic!("timed out or disconnected waiting for PTY exit: {output:?}"),
             }
         }
 
