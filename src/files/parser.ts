@@ -1,7 +1,27 @@
-import type { FileTreeEntry } from "./types";
+import type { DirectoryCacheEntry, FileTreeEntry } from "./types";
 
 export const FILE_META_PREFIX = "___OUTPOST_FILE_META___:";
 export const MAX_FILE_PREVIEW_BYTES = 262144;
+export const TREE_DEPTH_PREFIX = "___OUTPOST_TREE_DEPTH___:";
+export const MAX_PRELOAD_ENTRIES = 4000;
+export const PRUNED_DIR_NAMES = new Set([
+  ".git",
+  "node_modules",
+  "target",
+  "dist",
+  "build",
+  ".next",
+  ".nuxt",
+  ".venv",
+  "venv",
+  "__pycache__",
+  ".cache",
+  "vendor",
+  ".turbo",
+  "coverage",
+  "out",
+  ".idea",
+]);
 
 const BINARY_EXTENSIONS = new Set([
   "png",
@@ -98,6 +118,104 @@ export function parseDirectoryListing(
 
   entries.sort(compareEntries);
   return entries;
+}
+
+/**
+ * Parses a multi-level directory listing (or falls back to depth-1 output) into
+ * sorted per-directory cache entries. Pruned directories and `maxDepth` boundaries
+ * remain uncached so clicking them triggers a lazy load on demand.
+ */
+export function parseFileTreeListing(
+  stdout: string,
+  fallbackMaxDepth = 4,
+): Record<string, DirectoryCacheEntry> {
+  const lines = stdout.split(/\r?\n/);
+  let startIdx = 0;
+  let hasDepthHeader = false;
+  let maxDepth = fallbackMaxDepth;
+
+  if (lines.length > 0) {
+    const first = lines[0].replace(/\r$/, "").trim();
+    if (first.startsWith(TREE_DEPTH_PREFIX)) {
+      const parsed = Number(first.slice(TREE_DEPTH_PREFIX.length).trim());
+      if (Number.isFinite(parsed) && parsed > 0) {
+        hasDepthHeader = true;
+        maxDepth = parsed;
+      }
+      startIdx = 1;
+    }
+  }
+
+  const entriesByParent = new Map<string, Map<string, FileTreeEntry>>();
+  entriesByParent.set("", new Map());
+  const seenDirs: Array<{ path: string; name: string; depth: number }> = [];
+  let totalEntries = 0;
+
+  for (let i = startIdx; i < lines.length; i++) {
+    const rawLine = lines[i];
+    if (!rawLine) continue;
+    const tabIdx = rawLine.indexOf("\t");
+    if (tabIdx !== 1) continue;
+    const tag = rawLine[0];
+    if (tag !== "d" && tag !== "f") continue;
+
+    let cleanPath = rawLine
+      .slice(2)
+      .trim()
+      .replace(/\\/g, "/")
+      .replace(/^(\.\/)+/, "")
+      .replace(/\/+$/, "");
+    if (!cleanPath || cleanPath === "." || cleanPath === "..") continue;
+    if (cleanPath.split("/").some((seg) => !seg || seg === "." || seg === "..")) {
+      continue;
+    }
+
+    const lastSlash = cleanPath.lastIndexOf("/");
+    const parent = lastSlash === -1 ? "" : cleanPath.slice(0, lastSlash);
+    const name = lastSlash === -1 ? cleanPath : cleanPath.slice(lastSlash + 1);
+    const depth = cleanPath.split("/").length;
+
+    let parentMap = entriesByParent.get(parent);
+    if (!parentMap) {
+      parentMap = new Map();
+      entriesByParent.set(parent, parentMap);
+    }
+    if (parentMap.has(name)) continue;
+
+    parentMap.set(name, {
+      name,
+      path: cleanPath,
+      kind: tag === "d" ? "dir" : "file",
+      hidden: name.startsWith("."),
+    });
+    totalEntries += 1;
+
+    if (tag === "d") {
+      seenDirs.push({ path: cleanPath, name, depth });
+    }
+  }
+
+  if (hasDepthHeader && totalEntries < MAX_PRELOAD_ENTRIES) {
+    for (const dir of seenDirs) {
+      if (dir.depth < maxDepth && !PRUNED_DIR_NAMES.has(dir.name)) {
+        if (!entriesByParent.has(dir.path)) {
+          entriesByParent.set(dir.path, new Map());
+        }
+      }
+    }
+  }
+
+  const result: Record<string, DirectoryCacheEntry> = {};
+  for (const [dirPath, entryMap] of entriesByParent.entries()) {
+    const entries = Array.from(entryMap.values());
+    entries.sort(compareEntries);
+    result[dirPath] = {
+      loading: false,
+      error: null,
+      entries,
+    };
+  }
+  return result;
 }
 
 function detectBinaryContent(body: string, fileName: string): boolean {

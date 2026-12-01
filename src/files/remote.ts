@@ -8,10 +8,14 @@ import { type RemoteCommandResult, runRemoteCommand } from "../ssh/client";
 import type { Machine } from "../store/types";
 import {
   FILE_META_PREFIX,
+  MAX_PRELOAD_ENTRIES,
   parseDirectoryListing,
+  parseFileTreeListing,
   parseRemoteFileContent,
+  PRUNED_DIR_NAMES,
+  TREE_DEPTH_PREFIX,
 } from "./parser";
-import type { FileTreeEntry } from "./types";
+import type { DirectoryCacheEntry, FileTreeEntry } from "./types";
 
 function machineExecOptions(machine: Machine): SshConnectOptions {
   return {
@@ -125,6 +129,58 @@ export function buildListDirCommand(
   return buildShellCdAndRun(targetDir, shell, script);
 }
 
+/**
+ * Builds a single-call multi-level directory tree command up to `maxDepth`, pruning
+ * heavy build/dependency directories (`node_modules`, `.git`, `target`, etc.).
+ */
+export function buildTreePreloadCommand(
+  projectFolder: string,
+  shell: RemoteShell,
+  maxDepth = 4,
+): string {
+  const safeDepth = Math.max(1, Math.min(8, Math.round(maxDepth)));
+  if (/[\0\r\n]/.test(projectFolder)) {
+    throw new Error("Project folder path contains invalid control characters.");
+  }
+  const cleanFolder = projectFolder.trim();
+  if (!cleanFolder) {
+    throw new Error("Project folder cannot be empty.");
+  }
+
+  if (shell === "posix") {
+    const pruneTerms = Array.from(PRUNED_DIR_NAMES)
+      .map((name) => `-name '${escapePosixSingle(name)}'`)
+      .join(" -o ");
+    const script =
+      `{ printf '${TREE_DEPTH_PREFIX}${safeDepth}\\n'; ` +
+      `find . -maxdepth ${safeDepth} \\( -type d \\( ${pruneTerms} \\) -prune -print -o -print \\) 2>/dev/null | ` +
+      `head -n ${MAX_PRELOAD_ENTRIES + 1} | ` +
+      `while IFS= read -r p; do [ "$p" = "." ] && continue; if [ -d "$p" ]; then printf 'd\\t%s\\n' "\${p#./}"; else printf 'f\\t%s\\n' "\${p#./}"; fi; done; }`;
+    return buildShellCdAndRun(cleanFolder, shell, script);
+  }
+
+  if (shell === "powershell") {
+    const prunedList = Array.from(PRUNED_DIR_NAMES)
+      .map((n) => `'${escapePowershellSingle(n)}'`)
+      .join(",");
+    const script =
+      `$max=${safeDepth}; $lim=${MAX_PRELOAD_ENTRIES}; $n=0; $skip=@(${prunedList}); ` +
+      `$base=(Get-Location).Path.TrimEnd('\\','/'); ` +
+      `Write-Output '${TREE_DEPTH_PREFIX}${safeDepth}'; ` +
+      `function Walk([string]$dir,[int]$d){ if($script:n -ge $script:lim){return}; ` +
+      `foreach($e in Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue){ ` +
+      `if($script:n -ge $script:lim){break}; ` +
+      `$rel=$e.FullName.Substring($base.Length).TrimStart('\\','/').Replace('\\','/'); ` +
+      `$tag=if($e.PSIsContainer){'d'}else{'f'}; ` +
+      `Write-Output ($tag+[char]9+$rel); $script:n++; ` +
+      `if($e.PSIsContainer -and $d -lt $max -and -not ($skip -contains $e.Name)){Walk $e.FullName ($d+1)} } }; ` +
+      `Walk $base 1`;
+    return buildShellCdAndRun(cleanFolder, shell, script);
+  }
+
+  return buildListDirCommand(cleanFolder, "", "cmd");
+}
+
 /** Builds a remote shell command reading up to 256 KiB of `relFilePath` with a byte-size metadata header. */
 export function buildReadFileCommand(
   projectFolder: string,
@@ -172,6 +228,21 @@ function summarizeRemoteError(res: RemoteCommandResult, action: string): string 
     return tail.length > 240 ? `${tail.slice(0, 237)}...` : tail;
   }
   return `${action} failed (exit code ${res.code}).`;
+}
+
+/** Preloads multiple directory levels under `projectFolder` in one SSH call. */
+export async function fetchProjectFileTree(
+  machine: Machine,
+  projectFolder: string,
+  maxDepth = 4,
+): Promise<Record<string, DirectoryCacheEntry>> {
+  const shell: RemoteShell = machine.remoteShell ?? "posix";
+  const remoteCmd = buildTreePreloadCommand(projectFolder, shell, maxDepth);
+  const res = await runRemoteCommand(machineExecOptions(machine), remoteCmd);
+  if (res.code !== 0) {
+    throw new Error(summarizeRemoteError(res, "Load file tree"));
+  }
+  return parseFileTreeListing(res.stdout, maxDepth);
 }
 
 /** Lists one remote directory relative to `projectFolder` over non-interactive SSH. */

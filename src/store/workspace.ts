@@ -4,6 +4,7 @@ import { activeAiProvider } from "../ai/registry";
 import type { SshConnectOptions } from "../ssh/args";
 import {
   buildSshPreview,
+  closeSshPool,
   connectEmbeddedSsh,
   detectSshBinary,
   openInExternalConsole,
@@ -352,6 +353,8 @@ export function closeAllSessions() {
     controller.abort();
   }
   activeChatControllers.clear();
+
+  closeSshPool();
 }
 
 function buildSshOptions(

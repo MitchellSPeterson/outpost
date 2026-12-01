@@ -1,6 +1,7 @@
 import { expect, test } from "nsh/test";
-import { buildSshArgs, formatCommandPreview } from "./src/ssh/args";
+import { buildSshArgs, buildSshPoolArgs, formatCommandPreview } from "./src/ssh/args";
 import { parseSshConfigText } from "./src/ssh/config";
+import { type PoolSpawnedChild, SshCommandPool } from "./src/ssh/pool";
 
 test("buildSshArgs omits user when undefined or blank", () => {
   const args = buildSshArgs({ host: "dev-linux-01.internal", user: "   " }, "console");
@@ -111,4 +112,140 @@ Host build-box prod-box
   expect(hosts[1].port).toBe(2222);
   expect(hosts[1].identityFile).toBe("~/.ssh/id_work");
   expect(hosts[2].alias).toBe("prod-box");
+});
+
+test("buildSshPoolArgs builds persistent sh worker args", () => {
+  expect(
+    buildSshPoolArgs({
+      host: "deploy@10.20.4.18",
+      port: 2222,
+      identityFile: "~/.ssh/id_work",
+    }),
+  ).toEqual([
+    "-T",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=10",
+    "-o",
+    "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=3",
+    "-p",
+    "2222",
+    "-i",
+    "~/.ssh/id_work",
+    "--",
+    "deploy@10.20.4.18",
+    "sh",
+  ]);
+});
+
+test("SshCommandPool reuses worker, preserves exact stdout/stderr & exit code, and retries dropped worker", async () => {
+  let spawnCount = 0;
+  let dropNextEstablishedWrite = false;
+
+  const pool = new SshCommandPool((_cmd, _args) => {
+    spawnCount += 1;
+    const workerId = spawnCount;
+    const listeners: Record<string, Array<(payload: any) => void>> = {};
+
+    const emit = (ev: string, payload: unknown) => {
+      for (const fn of listeners[ev] ?? []) {
+        fn(payload);
+      }
+    };
+
+    const child: PoolSpawnedChild = {
+      on(ev: string, fn: (payload: any) => void) {
+        if (!listeners[ev]) listeners[ev] = [];
+        listeners[ev].push(fn);
+        return child;
+      },
+      write(text: string) {
+        const match = /___OP_S_([^_]+_[^_]+)___/.exec(text);
+        if (!match) return;
+        const tok = match[1];
+
+        if (workerId === 1 && dropNextEstablishedWrite) {
+          dropNextEstablishedWrite = false;
+          setTimeout(() => emit("exit", { code: 255 }), 1);
+          return;
+        }
+
+        let out = "";
+        let err = "";
+        let code = 0;
+        if (text.includes("CMD_NEWLINE")) {
+          out = "hello\n";
+        } else if (text.includes("CMD_NO_NEWLINE")) {
+          out = "raw-no-nl";
+          err = "warn";
+          code = 2;
+        } else if (text.includes("CMD_EMPTY")) {
+          out = "";
+        } else if (text.includes("CMD_RETRY")) {
+          out = "recovered\n";
+        }
+
+        setTimeout(() => {
+          emit("stdout", `___OP_S_${tok}___\n${out}\n___OP_E_${tok}___:${code}\n`);
+          emit("stderr", `___OP_S_${tok}___\n${err}\n___OP_E_${tok}___:${code}\n`);
+        }, 1);
+      },
+      end() {},
+      kill() {},
+    };
+    return child;
+  }, 0);
+
+  const opts = { host: "dev-linux-01.internal" };
+  const r1 = await pool.run("ssh", opts, "CMD_NEWLINE");
+  const r2 = await pool.run("ssh", opts, "CMD_NO_NEWLINE");
+  const r3 = await pool.run("ssh", opts, "CMD_EMPTY");
+
+  expect(spawnCount).toBe(1);
+  expect(r1.stdout).toBe("hello\n");
+  expect(r1.code).toBe(0);
+  expect(r2.stdout).toBe("raw-no-nl");
+  expect(r2.stderr).toBe("warn");
+  expect(r2.code).toBe(2);
+  expect(r3.stdout).toBe("");
+
+  dropNextEstablishedWrite = true;
+  const r4 = await pool.run("ssh", opts, "CMD_RETRY");
+  expect(spawnCount).toBe(2);
+  expect(r4.stdout).toBe("recovered\n");
+  pool.closeAll();
+});
+
+test("SshCommandPool reports initial connect failure with ssh exit code and stderr", async () => {
+  const pool = new SshCommandPool(() => {
+    const listeners: Record<string, Array<(payload: any) => void>> = {};
+    const child: PoolSpawnedChild = {
+      on(ev: string, fn: (payload: any) => void) {
+        if (!listeners[ev]) listeners[ev] = [];
+        listeners[ev].push(fn);
+        return child;
+      },
+      write() {
+        setTimeout(() => {
+          for (const fn of listeners.stderr ?? []) {
+            fn("Permission denied (publickey).\n");
+          }
+          for (const fn of listeners.exit ?? []) {
+            fn({ code: 255 });
+          }
+        }, 1);
+      },
+      end() {},
+      kill() {},
+    };
+    return child;
+  }, 0);
+
+  const failed = await pool.run("ssh", { host: "bad-host" }, "true");
+  expect(failed.code).toBe(255);
+  expect(failed.stderr).toContain("Permission denied");
+  pool.closeAll();
 });

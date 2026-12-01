@@ -105,14 +105,23 @@ Host deploy-east
   };
 }
 
+function openOutpost(
+  spawnCalls: SpawnCall[],
+  options?: Parameters<typeof createTestModules>[1],
+  width = 1280,
+) {
+  return open("./App.tsx", {
+    platform: "windows",
+    width,
+    height: 820,
+    host: { params: { outpostDisableSshPool: true } },
+    modules: createTestModules(spawnCalls, options),
+  });
+}
+
 test("connects to pre-defined machine without user and with inline username@host", async () => {
   const calls: SpawnCall[] = [];
-  const app = await open("./App.tsx", {
-    platform: "windows",
-    width: 1280,
-    height: 820,
-    modules: createTestModules(calls),
-  });
+  const app = await openOutpost(calls);
 
   await app.waitFor("text:dev-linux-01");
   expect(app.texts()).toContain("dev-linux-01.internal · default user");
@@ -136,12 +145,7 @@ test("connects to pre-defined machine without user and with inline username@host
 
 test("adds, launches, and deletes saved folders per machine", async () => {
   const calls: SpawnCall[] = [];
-  const app = await open("./App.tsx", {
-    platform: "windows",
-    width: 1280,
-    height: 820,
-    modules: createTestModules(calls),
-  });
+  const app = await openOutpost(calls);
   app.onDialog(() => "Delete");
 
   await app.waitFor("text:dev-linux-01");
@@ -170,12 +174,7 @@ test("adds, launches, and deletes saved folders per machine", async () => {
 
 test("supports separate user + host machine, console pop-out, and closing session tabs", async () => {
   const calls: SpawnCall[] = [];
-  const app = await open("./App.tsx", {
-    platform: "windows",
-    width: 1280,
-    height: 820,
-    modules: createTestModules(calls),
-  });
+  const app = await openOutpost(calls);
 
   await app.waitFor("id:add-machine-btn");
   await app.press("id:add-machine-btn");
@@ -203,12 +202,7 @@ test("supports separate user + host machine, console pop-out, and closing sessio
 
 test("supports adding a machine with username@host and creating a T3 project with multiple SSH tabs", async () => {
   const calls: SpawnCall[] = [];
-  const app = await open("./App.tsx", {
-    platform: "windows",
-    width: 1280,
-    height: 820,
-    modules: createTestModules(calls),
-  });
+  const app = await openOutpost(calls);
 
   await app.waitFor("text:dev-linux-01");
 
@@ -245,12 +239,7 @@ test("supports adding a machine with username@host and creating a T3 project wit
 
 test("imports pre-defined hosts from ~/.ssh/config including hosts without user", async () => {
   const calls: SpawnCall[] = [];
-  const app = await open("./App.tsx", {
-    platform: "windows",
-    width: 1280,
-    height: 820,
-    modules: createTestModules(calls),
-  });
+  const app = await openOutpost(calls);
 
   await app.waitFor("id:import-ssh-btn");
   await app.press("id:import-ssh-btn");
@@ -272,12 +261,7 @@ test("imports pre-defined hosts from ~/.ssh/config including hosts without user"
 
 test("respects locked machines.json while still allowing saved folders and SSH", async () => {
   const calls: SpawnCall[] = [];
-  const app = await open("./App.tsx", {
-    platform: "windows",
-    width: 1280,
-    height: 820,
-    modules: createTestModules(calls, { locked: true }),
-  });
+  const app = await openOutpost(calls, { locked: true });
 
   await app.waitFor("text:locked-prod-01");
   expect(app.shows("text:Locked")).toBe(true);
@@ -299,12 +283,7 @@ test("respects locked machines.json while still allowing saved folders and SSH",
 
 test("collapses and expands Projects and Machines sidebar sections", async () => {
   const calls: SpawnCall[] = [];
-  const app = await open("./App.tsx", {
-    platform: "windows",
-    width: 1280,
-    height: 820,
-    modules: createTestModules(calls),
-  });
+  const app = await openOutpost(calls);
 
   await app.waitFor("id:project-row-proj-api-service");
   await app.waitFor("id:machine-row-dev-linux-01");
@@ -371,11 +350,9 @@ test("loads right Git sidebar for selected project, inspects diff, stages file, 
   let indexStaged = false;
   let committed = false;
 
-  const app = await open("./App.tsx", {
-    platform: "windows",
-    width: 1400,
-    height: 820,
-    modules: createTestModules(spawnCalls, {
+  const app = await openOutpost(
+    spawnCalls,
+    {
       runCalls,
       onRun: (_command, args) => {
         if (args[0] === "-V") {
@@ -439,8 +416,9 @@ test("loads right Git sidebar for selected project, inspects diff, stages file, 
         }
         return { code: 0, signal: null, stdout: "", stderr: "" };
       },
-    }),
-  });
+    },
+    1400,
+  );
 
   await app.waitFor("id:git-sidebar-root");
   await app.waitFor("text:STAGED (1)");
@@ -472,11 +450,9 @@ test("switches Git sidebar tabs for branches and history, and toggles panel visi
   const runCalls: RunCall[] = [];
   let activeBranch = "main";
 
-  const app = await open("./App.tsx", {
-    platform: "windows",
-    width: 1400,
-    height: 820,
-    modules: createTestModules(spawnCalls, {
+  const app = await openOutpost(
+    spawnCalls,
+    {
       runCalls,
       onRun: (_command, args) => {
         if (args[0] === "-V") {
@@ -520,8 +496,9 @@ test("switches Git sidebar tabs for branches and history, and toggles panel visi
         }
         return { code: 0, signal: null, stdout: "", stderr: "" };
       },
-    }),
-  });
+    },
+    1400,
+  );
 
   await app.waitFor("id:git-tab-branches");
   await app.press("id:git-tab-branches");
@@ -544,16 +521,14 @@ test("switches Git sidebar tabs for branches and history, and toggles panel visi
   await app.waitFor("id:git-sidebar-root");
 });
 
-test("browses remote files in right sidebar, expands folders, and opens code viewer", async () => {
+test("preloads multi-level file tree, filters nested files, expands in 0ms, and caches reopened files", async () => {
   const spawnCalls: SpawnCall[] = [];
   const runCalls: RunCall[] = [];
   const sampleCode = "export const version = 42;\nexport function greet() { return 'hi'; }\n";
 
-  const app = await open("./App.tsx", {
-    platform: "windows",
-    width: 1400,
-    height: 820,
-    modules: createTestModules(spawnCalls, {
+  const app = await openOutpost(
+    spawnCalls,
+    {
       runCalls,
       onRun: (_command, args) => {
         if (args[0] === "-V") {
@@ -575,20 +550,31 @@ test("browses remote files in right sidebar, expands folders, and opens code vie
             }),
           };
         }
-        if (remoteCmd.includes("cd -- '/srv/api/src'") && remoteCmd.includes('printf "d\\t%s\\n"')) {
+        if (remoteCmd.includes("___OUTPOST_TREE_DEPTH___:4")) {
           return {
             code: 0,
             signal: null,
             stderr: "",
-            stdout: "f\tindex.ts\nf\tutils.ts\n",
+            stdout: [
+              "___OUTPOST_TREE_DEPTH___:4",
+              "d\t.git",
+              "d\tnode_modules",
+              "d\tsrc",
+              "d\tsrc/nested",
+              "f\tsrc/nested/deepFile.ts",
+              "f\tsrc/index.ts",
+              "f\tsrc/utils.ts",
+              "f\t.env",
+              "f\tpackage.json",
+            ].join("\n"),
           };
         }
-        if (remoteCmd.includes("cd -- '/srv/api'") && remoteCmd.includes('printf "d\\t%s\\n"')) {
+        if (remoteCmd.includes("cd -- '/srv/api/node_modules'") && remoteCmd.includes('printf "d\\t%s\\n"')) {
           return {
             code: 0,
             signal: null,
             stderr: "",
-            stdout: "d\t.git\nd\tsrc\nf\t.env\nf\tpackage.json\n",
+            stdout: "d\tnsh\n",
           };
         }
         if (remoteCmd.includes("f='src/index.ts'") && remoteCmd.includes("___OUTPOST_FILE_META___")) {
@@ -601,32 +587,57 @@ test("browses remote files in right sidebar, expands folders, and opens code vie
         }
         return { code: 0, signal: null, stdout: "", stderr: "" };
       },
-    }),
-  });
+    },
+    1400,
+  );
 
-  await app.waitFor("id:right-tab-files");
+  // Wait for background tree preload to finish even while Git tab is active, then switch to Files.
+  await app.waitUntil(() =>
+    runCalls.some((c) => (c.args[c.args.length - 1] ?? "").includes("___OUTPOST_TREE_DEPTH___:4")),
+  );
   await app.press("id:right-tab-files");
   await app.waitFor("id:file-explorer-root");
   await app.waitFor("text:package.json");
   expect(app.shows("id:file-tree-file-.env")).toBe(false);
 
+  // Instant tree-wide search across un-expanded preloaded directories without extra SSH calls.
+  const callsBeforeFilter = runCalls.length;
+  await app.type("id:files-filter-input", "deepFile");
+  await app.waitFor("id:file-tree-file-src/nested/deepFile.ts");
+  expect(runCalls.length).toBe(callsBeforeFilter);
+  await app.clear("id:files-filter-input");
+  await app.waitUntil(() => !app.shows("id:file-tree-file-src/nested/deepFile.ts"));
+
   // Toggle hidden dotfiles on
   await app.press("id:files-hidden-toggle-btn");
   await app.waitFor("id:file-tree-file-.env");
 
-  // Lazy-expand `src` folder and click `src/index.ts`
+  // Expanding preloaded `src` folder takes 0 extra SSH calls.
+  const callsBeforeExpandSrc = runCalls.length;
   await app.press("id:file-tree-dir-src");
   await app.waitFor("id:file-tree-file-src/index.ts");
-  await app.press("id:file-tree-file-src/index.ts");
+  expect(runCalls.length).toBe(callsBeforeExpandSrc);
 
+  // Expanding pruned `node_modules` lazy-loads on demand.
+  await app.press("id:file-tree-dir-node_modules");
+  await app.waitFor("id:file-tree-dir-node_modules/nsh");
+
+  // Opening `src/index.ts` reads over SSH once, then closing + reopening uses LRU cache (0 SSH calls).
+  await app.press("id:file-tree-file-src/index.ts");
   await app.waitFor("id:code-viewer-pane");
   await app.waitFor("text:src/index.ts");
   await app.waitFor("text:TS");
-  expect(app.shows("text:index.ts")).toBe(true);
+  const fileReadCount = () =>
+    runCalls.filter((c) => (c.args[c.args.length - 1] ?? "").includes("f='src/index.ts'")).length;
+  expect(fileReadCount()).toBe(1);
 
   await app.press("id:code-viewer-find-btn");
   await app.waitFor("id:code-viewer-search-input");
 
   await app.press("id:code-viewer-close-btn");
   await app.waitUntil(() => !app.shows("id:code-viewer-pane"));
+
+  await app.press("id:file-tree-file-src/index.ts");
+  await app.waitFor("id:code-viewer-pane");
+  expect(fileReadCount()).toBe(1);
 });

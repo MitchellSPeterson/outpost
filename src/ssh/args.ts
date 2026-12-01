@@ -218,6 +218,29 @@ export function buildSshExecArgs(
   ];
 }
 
+/**
+ * Builds persistent OpenSSH worker arguments running an interactive non-PTY `sh`
+ * session so multiple remote commands reuse a single authenticated connection.
+ */
+export function buildSshPoolArgs(options: SshConnectOptions): string[] {
+  const conn = buildConnectionArgs(options);
+  return [
+    "-T",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=10",
+    "-o",
+    "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=3",
+    ...conn.args,
+    "--",
+    conn.destination,
+    "sh",
+  ];
+}
+
 function quotePreviewArg(arg: string): string {
   if (arg && !/[\s"'$\\]/.test(arg)) {
     return arg;

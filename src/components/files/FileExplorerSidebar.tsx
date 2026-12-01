@@ -3,8 +3,8 @@ import { Input } from "nsh/base";
 import type { DirectoryCacheEntry, FileTreeEntry } from "../../files/types";
 import {
   activeOpenFile,
-  loadDirectory,
   openRemoteFile,
+  preloadProjectFiles,
   projectFilesState,
   refreshFileExplorer,
   setFileFilter,
@@ -124,9 +124,10 @@ function collectVisibleRows(
       entry.name.toLowerCase().includes(q) ||
       entry.path.toLowerCase().includes(q);
     const subCache = directories[entry.path];
+    const traverseChildren = expanded || (Boolean(q) && Boolean(subCache));
 
     let childRows: VisibleTreeRow[] = [];
-    if (expanded) {
+    if (traverseChildren) {
       if (!subCache || (subCache.loading && subCache.entries.length === 0)) {
         if (!q) {
           childRows = [
@@ -183,7 +184,7 @@ function collectVisibleRows(
       key: `dir:${entry.path}`,
       depth,
       entry,
-      expanded,
+      expanded: expanded || childRows.length > 0,
     });
     rows.push(...childRows);
   }
@@ -215,7 +216,7 @@ export function FileExplorerSidebar() {
     const key = `${project.id}:${project.machineId}:${project.folderPath}`;
     if (key === lastAutoLoadedKey) return;
     lastAutoLoadedKey = key;
-    void loadDirectory(project.id, "");
+    void preloadProjectFiles(project.id);
   });
 
   const project = () => selectedProject();
@@ -310,10 +311,10 @@ export function FileExplorerSidebar() {
                 testID="files-filter-input"
                 value={filesState().filterQuery}
                 onChange={({ value }) => setFileFilter(proj().id, value)}
-                placeholder="Filter loaded files..."
+                placeholder="Filter files..."
                 autoCapitalize="none"
                 autoCorrect={false}
-                accessibilityLabel="Filter loaded files"
+                accessibilityLabel="Filter files"
                 class="h-7 flex-1 rounded-(--radius-control) border border-input bg-surface-inset px-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring"
               />
               <If when={filesState().filterQuery}>
@@ -341,7 +342,7 @@ export function FileExplorerSidebar() {
                     variant="secondary"
                     size="sm"
                     label="Retry"
-                    onPress={() => void loadDirectory(proj().id, "", { force: true })}
+                    onPress={() => void preloadProjectFiles(proj().id, { force: true })}
                   />
                 </View>
               }

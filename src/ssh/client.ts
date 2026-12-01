@@ -7,6 +7,13 @@ import {
   type SshExitEvent,
   type SshLaunchMode,
 } from "./args";
+import {
+  closeSshPool,
+  isSshPoolingAvailable,
+  runPooledCommand,
+} from "./pool";
+
+export { closeSshPool };
 
 export interface RemoteCommandResult {
   code: number;
@@ -68,6 +75,19 @@ export async function runRemoteCommand(
   const sshCmd = getSshCommand();
   const args = buildSshExecArgs(options, remoteCommand);
   const commandPreview = formatCommandPreview(sshCmd, args);
+
+  if ((options.remoteShell ?? "posix") === "posix" && isSshPoolingAvailable()) {
+    try {
+      return await runPooledCommand(sshCmd, options, remoteCommand, timeoutMs, args);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("timed out")) {
+        throw err;
+      }
+      // Fall back to one-shot `process.run` only if the worker could not launch or dropped repeatedly.
+    }
+  }
+
   const res = await Promise.resolve(process.run(sshCmd, args, { timeoutMs }));
   return {
     code: res.code ?? (res.signal ? 1 : 0),

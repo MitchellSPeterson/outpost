@@ -22,11 +22,65 @@ const DEFAULT_PROJECT_FILES: ProjectFilesState = {
   filterQuery: "",
 };
 
+interface CachedFileContent {
+  content: string;
+  sizeBytes: number;
+  truncated: boolean;
+  binary: boolean;
+}
+
+const MAX_FILE_CACHE_ENTRIES = 30;
+const fileContentCache = new Map<string, CachedFileContent>();
+
 const filesByProjectSignal = signal<Record<string, ProjectFilesState>>({});
 const openFilesSignal = signal<OpenRemoteFile[]>([]);
 
 const dirSeqByKey = new Map<string, number>();
+const preloadSeqByProject = new Map<string, number>();
 const fileSeqById = new Map<string, number>();
+
+function fileCacheKey(projectId: string, relPath: string): string {
+  return `${projectId}:${relPath}`;
+}
+
+function getCachedFile(
+  projectId: string,
+  relPath: string,
+): CachedFileContent | null {
+  const key = fileCacheKey(projectId, relPath);
+  const hit = fileContentCache.get(key);
+  if (!hit) return null;
+  // Refresh LRU recency.
+  fileContentCache.delete(key);
+  fileContentCache.set(key, hit);
+  return hit;
+}
+
+function setCachedFile(
+  projectId: string,
+  relPath: string,
+  value: CachedFileContent,
+) {
+  const key = fileCacheKey(projectId, relPath);
+  if (fileContentCache.has(key)) {
+    fileContentCache.delete(key);
+  }
+  fileContentCache.set(key, value);
+  while (fileContentCache.size > MAX_FILE_CACHE_ENTRIES) {
+    const oldest = fileContentCache.keys().next().value;
+    if (oldest === undefined) break;
+    fileContentCache.delete(oldest);
+  }
+}
+
+function clearCachedFilesForProject(projectId: string) {
+  const prefix = `${projectId}:`;
+  for (const key of Array.from(fileContentCache.keys())) {
+    if (key.startsWith(prefix)) {
+      fileContentCache.delete(key);
+    }
+  }
+}
 
 export function projectFilesState(
   projectId: string | null | undefined,
@@ -127,12 +181,63 @@ export async function loadDirectory(
   }
 }
 
+export async function preloadProjectFiles(
+  projectId: string,
+  opts?: { force?: boolean },
+): Promise<void> {
+  const target = resolveProjectTarget(projectId);
+  if (!target) return;
+
+  const existingRoot = projectFilesState(projectId).directories[""];
+  if (existingRoot && !existingRoot.error && !opts?.force) {
+    return;
+  }
+
+  const seq = (preloadSeqByProject.get(projectId) ?? 0) + 1;
+  preloadSeqByProject.set(projectId, seq);
+
+  patchDirectory(projectId, "", {
+    loading: true,
+    error: null,
+    entries: existingRoot?.entries ?? [],
+  });
+
+  try {
+    const preloaded = await filesRemote.fetchProjectFileTree(
+      target.machine,
+      target.project.folderPath,
+      4,
+    );
+    if (preloadSeqByProject.get(projectId) !== seq) return;
+    patchProjectFiles(projectId, (prev) => ({
+      ...prev,
+      directories: opts?.force
+        ? preloaded
+        : { ...preloaded, ...prev.directories, "": preloaded[""] ?? prev.directories[""] },
+    }));
+  } catch (err) {
+    if (preloadSeqByProject.get(projectId) !== seq) return;
+    const message = err instanceof Error ? err.message : String(err);
+    patchDirectory(projectId, "", {
+      loading: false,
+      error: message,
+      entries: existingRoot?.entries ?? [],
+    });
+  }
+}
+
 export async function refreshFileExplorer(projectId: string): Promise<void> {
-  const state = projectFilesState(projectId);
-  const dirsToReload = ["", ...state.expandedDirs.filter((d) => d !== "")];
-  await Promise.all(
-    dirsToReload.map((dir) => loadDirectory(projectId, dir, { force: true })),
-  );
+  clearCachedFilesForProject(projectId);
+  const prevExpanded = projectFilesState(projectId).expandedDirs.filter((d) => d !== "");
+  await preloadProjectFiles(projectId, { force: true });
+
+  const updatedDirs = projectFilesState(projectId).directories;
+  const dirsToReload = prevExpanded.filter((d) => !updatedDirs[d]);
+  if (dirsToReload.length > 0) {
+    await Promise.all(
+      dirsToReload.map((dir) => loadDirectory(projectId, dir, { force: true })),
+    );
+  }
 }
 
 export function toggleDirectory(projectId: string, relDir: string) {
@@ -185,6 +290,7 @@ function patchOpenFile(
 
 async function fetchOpenFileContent(
   fileId: string,
+  projectId: string,
   machine: Machine,
   projectFolder: string,
   relPath: string,
@@ -195,6 +301,12 @@ async function fetchOpenFileContent(
   try {
     const result = await filesRemote.readRemoteFile(machine, projectFolder, relPath);
     if (fileSeqById.get(fileId) !== seq) return;
+    setCachedFile(projectId, relPath, {
+      content: result.content,
+      sizeBytes: result.sizeBytes,
+      truncated: result.truncated,
+      binary: result.binary,
+    });
     patchOpenFile(fileId, (prev) => ({
       ...prev,
       content: result.content,
@@ -234,25 +346,48 @@ export async function openRemoteFile(
     return;
   }
 
+  const cached = getCachedFile(projectId, entry.path);
   const fileId = createId("file");
-  const newFile: OpenRemoteFile = {
-    id: fileId,
-    projectId,
-    machineId: target.machine.id,
-    path: entry.path,
-    name: entry.name,
-    content: "",
-    sizeBytes: 0,
-    truncated: false,
-    binary: false,
-    loading: true,
-    error: null,
-  };
+  const newFile: OpenRemoteFile = cached
+    ? {
+        id: fileId,
+        projectId,
+        machineId: target.machine.id,
+        path: entry.path,
+        name: entry.name,
+        content: cached.content,
+        sizeBytes: cached.sizeBytes,
+        truncated: cached.truncated,
+        binary: cached.binary,
+        loading: false,
+        error: null,
+      }
+    : {
+        id: fileId,
+        projectId,
+        machineId: target.machine.id,
+        path: entry.path,
+        name: entry.name,
+        content: "",
+        sizeBytes: 0,
+        truncated: false,
+        binary: false,
+        loading: true,
+        error: null,
+      };
 
   openFilesSignal.update((list) => [...list, newFile]);
   setActiveFileId(fileId);
   setWorkspaceTab("terminal");
-  await fetchOpenFileContent(fileId, target.machine, target.project.folderPath, entry.path);
+  if (!cached) {
+    await fetchOpenFileContent(
+      fileId,
+      projectId,
+      target.machine,
+      target.project.folderPath,
+      entry.path,
+    );
+  }
 }
 
 export async function reloadOpenFile(fileId: string): Promise<void> {
@@ -261,12 +396,19 @@ export async function reloadOpenFile(fileId: string): Promise<void> {
   const target = resolveProjectTarget(file.projectId);
   if (!target) return;
 
+  fileContentCache.delete(fileCacheKey(file.projectId, file.path));
   patchOpenFile(fileId, (prev) => ({
     ...prev,
     loading: true,
     error: null,
   }));
-  await fetchOpenFileContent(fileId, target.machine, target.project.folderPath, file.path);
+  await fetchOpenFileContent(
+    fileId,
+    file.projectId,
+    target.machine,
+    target.project.folderPath,
+    file.path,
+  );
 }
 
 export function selectOpenFile(fileId: string) {
