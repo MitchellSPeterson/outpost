@@ -133,7 +133,7 @@ export function GitSidebar() {
   return (
     <View
       testID="git-sidebar-root"
-      class="flex-1 border-l border-sidebar-border bg-sidebar"
+      class="flex-1 bg-sidebar"
     >
       <If when={project()}>
         {(proj) => (

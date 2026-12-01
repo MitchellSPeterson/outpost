@@ -7,6 +7,7 @@ import {
 } from "../store/types";
 import {
   actionError,
+  activeFileId,
   activeSessionId,
   activeWorkspaceTab,
   buildPreviewForMachine,
@@ -15,14 +16,21 @@ import {
   gitSidebarOpen,
   machineById,
   openExternalConsoleSession,
+  openRightSidebarTab,
   openSshSession,
+  rightSidebarTab,
   selectedMachine,
   selectedProject,
   selectSession,
   sessions,
   setWorkspaceTab,
-  toggleGitSidebar,
 } from "../store/workspace";
+import {
+  activeOpenFile,
+  closeOpenFile,
+  openFiles,
+  selectOpenFile,
+} from "../store/files";
 import { gitStateForProject } from "../store/git";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -30,6 +38,7 @@ import { EmptyState } from "../ui/EmptyState";
 import { Icon } from "../ui/Icons";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { ChatPlaceholder } from "./ChatPlaceholder";
+import { CodeViewerPane } from "./files/CodeViewerPane";
 import { MachineOverview } from "./MachineOverview";
 import { TerminalPane } from "./TerminalPane";
 
@@ -135,18 +144,40 @@ export function ProjectWorkspace(props: {
                 return dirty > 0 ? `${snap.branch} (${dirty})` : snap.branch;
               };
               return (
-                <Button
-                  testID="workspace-git-toggle-btn"
-                  variant={gitSidebarOpen() ? "secondary" : "ghost"}
-                  size="sm"
-                  accessibilityLabel="Toggle Git panel"
-                  onPress={toggleGitSidebar}
-                >
-                  <Icon name="git-branch" size={12} tone="foreground" />
-                  <Text class="text-xs font-medium text-foreground">
-                    {label()}
-                  </Text>
-                </Button>
+                <View class="flex-row items-center gap-1.5">
+                  <Button
+                    testID="workspace-git-toggle-btn"
+                    variant={
+                      gitSidebarOpen() && rightSidebarTab() === "git"
+                        ? "secondary"
+                        : "ghost"
+                    }
+                    size="sm"
+                    accessibilityLabel="Toggle Git panel"
+                    onPress={() => openRightSidebarTab("git")}
+                  >
+                    <Icon name="git-branch" size={12} tone="foreground" />
+                    <Text class="text-xs font-medium text-foreground">
+                      {label()}
+                    </Text>
+                  </Button>
+                  <Button
+                    testID="workspace-files-toggle-btn"
+                    variant={
+                      gitSidebarOpen() && rightSidebarTab() === "files"
+                        ? "secondary"
+                        : "ghost"
+                    }
+                    size="sm"
+                    accessibilityLabel="Toggle Files panel"
+                    onPress={() => openRightSidebarTab("files")}
+                  >
+                    <Icon name="folder" size={12} tone="foreground" />
+                    <Text class="text-xs font-medium text-foreground">
+                      Files
+                    </Text>
+                  </Button>
+                </View>
               );
             }}
           </If>
@@ -183,13 +214,14 @@ export function ProjectWorkspace(props: {
         else={<ChatPlaceholder onNewProject={() => props.onNewProject()} />}
       >
         <View class="flex-1">
-          {/* Open Session Tabs Strip */}
-          <If when={sessions().length > 0}>
+          {/* Open Session & File Tabs Strip */}
+          <If when={sessions().length > 0 || openFiles().length > 0}>
             <View class="flex-row items-center border-b border-border bg-surface-inset px-2 py-1">
               <Scroll horizontal class="flex-1" contentClass="flex-row items-center gap-1">
                 <Each of={sessions()} key={(s) => s.id}>
                   {(sess) => {
-                    const isActive = () => activeSessionId() === sess().id;
+                    const isActive = () =>
+                      activeSessionId() === sess().id && !activeFileId();
                     return (
                       <View
                         class="flex-row items-center gap-1 rounded-(--radius-control) border px-2 py-1"
@@ -239,24 +271,78 @@ export function ProjectWorkspace(props: {
                     );
                   }}
                 </Each>
+
+                <Each of={openFiles()} key={(f) => f.id}>
+                  {(file) => {
+                    const isActive = () => activeFileId() === file().id;
+                    return (
+                      <View
+                        class="flex-row items-center gap-1 rounded-(--radius-control) border px-2 py-1"
+                        classList={{
+                          "border-border bg-card": isActive(),
+                          "border-transparent bg-transparent hover:bg-hover": !isActive(),
+                        }}
+                      >
+                        <Button
+                          testID={`tab-file-${file().id}`}
+                          variant="ghost"
+                          onPress={() => selectOpenFile(file().id)}
+                          class="h-auto px-0.5 py-0 hover:bg-transparent active:bg-transparent"
+                        >
+                          <View class="flex-row items-center gap-1.5">
+                            <Icon
+                              name="file-code"
+                              size={11}
+                              tone={isActive() ? "ai-accent" : "muted-foreground"}
+                            />
+                            <Text
+                              class="text-xs"
+                              classList={{
+                                "font-medium text-foreground": isActive(),
+                                "text-muted-foreground": !isActive(),
+                              }}
+                            >
+                              {file().name}
+                            </Text>
+                          </View>
+                        </Button>
+                        <Button
+                          testID={`close-file-${file().id}`}
+                          variant="ghost"
+                          size="icon"
+                          accessibilityLabel={`Close ${file().name}`}
+                          onPress={() => closeOpenFile(file().id)}
+                          class="size-4"
+                        >
+                          <Icon name="x" size={10} tone="muted-foreground" />
+                        </Button>
+                      </View>
+                    );
+                  }}
+                </Each>
               </Scroll>
             </View>
           </If>
 
-          {/* Stacked Terminal Host + Fallback Overviews */}
+          {/* Stacked Terminal + Code Viewer + Fallback Overviews */}
           <View class="relative flex-1 overflow-hidden">
             {/* Keep all live <Terminal> nodes mounted so scrollback and PTY geometry persist across tab switches */}
             <Each of={sessions()} key={(s) => s.id}>
               {(sess) => (
                 <TerminalPane
                   session={sess()}
-                  visible={activeSessionId() === sess().id}
+                  visible={activeSessionId() === sess().id && !activeFileId()}
                 />
               )}
             </Each>
 
-            {/* Shown when no active session tab is selected */}
-            <If when={!activeSessionId()}>
+            {/* Open remote code viewer overlay */}
+            <If when={activeOpenFile()}>
+              {(file) => <CodeViewerPane file={file()} />}
+            </If>
+
+            {/* Shown when no active session or file tab is selected */}
+            <If when={!activeSessionId() && !activeFileId()}>
               <View class="absolute inset-0 z-20 bg-background">
                 <If
                   when={project()}

@@ -7,8 +7,8 @@ import { FolderDialog } from "./src/components/dialogs/FolderDialog";
 import { ImportSshDialog } from "./src/components/dialogs/ImportSshDialog";
 import { MachineDialog } from "./src/components/dialogs/MachineDialog";
 import { ProjectDialog } from "./src/components/dialogs/ProjectDialog";
-import { GitSidebar } from "./src/components/git/GitSidebar";
 import { ProjectWorkspace } from "./src/components/ProjectWorkspace";
+import { RightSidebar } from "./src/components/RightSidebar";
 import { Sidebar } from "./src/components/Sidebar";
 import type { Machine, Project, SavedFolder } from "./src/store/types";
 import {
@@ -20,6 +20,7 @@ import {
   gitSidebarWidth,
   initWorkspace,
   machinesLocked,
+  openRightSidebarTab,
   openSshSession,
   selectedMachine,
   selectedProject,
@@ -28,7 +29,6 @@ import {
   setSidebarWidth,
   sidebarOpen,
   sidebarWidth,
-  toggleGitSidebar,
   toggleSidebar,
   workspaceReady,
 } from "./src/store/workspace";
@@ -106,7 +106,8 @@ function App() {
     "ctrl+shift+p": () => setCommandPaletteOpen(!commandPaletteOpen()),
     "ctrl+shift+k": () => setCommandPaletteOpen(!commandPaletteOpen()),
     "ctrl+shift+b": () => toggleSidebar(),
-    "ctrl+shift+g": () => toggleGitSidebar(),
+    "ctrl+shift+g": () => openRightSidebarTab("git"),
+    "ctrl+shift+e": () => openRightSidebarTab("files"),
     "ctrl+shift+n": () => openNewProjectDialog(),
     "ctrl+shift+t": () => {
       const proj = selectedProject();
@@ -198,7 +199,7 @@ function App() {
               maxSize={560}
               onResize={({ size }) => setGitSidebarWidth(size)}
             >
-              <GitSidebar />
+              <RightSidebar />
             </ResizablePanel>
           </ResizablePanelGroup>
         </If>

@@ -56,6 +56,9 @@ const sidebarOpenSignal = signal(true);
 const sidebarWidthSignal = signal(280);
 const gitSidebarOpenSignal = signal(true);
 const gitSidebarWidthSignal = signal(340);
+export type RightSidebarTab = "git" | "files";
+const rightSidebarTabSignal = signal<RightSidebarTab>("git");
+const activeFileIdSignal = signal<string | null>(null);
 const appearanceSignal = signal<AppearancePref>("system");
 const sshBinarySignal = signal<string | null>(null);
 const commandPaletteOpenSignal = signal(false);
@@ -80,6 +83,8 @@ export const sidebarOpen = () => sidebarOpenSignal();
 export const sidebarWidth = () => sidebarWidthSignal();
 export const gitSidebarOpen = () => gitSidebarOpenSignal();
 export const gitSidebarWidth = () => gitSidebarWidthSignal();
+export const rightSidebarTab = () => rightSidebarTabSignal();
+export const activeFileId = () => activeFileIdSignal();
 export const appearance = () => appearanceSignal();
 export const sshBinaryPath = () => sshBinarySignal();
 export const commandPaletteOpen = () => commandPaletteOpenSignal();
@@ -133,6 +138,7 @@ function snapshotPersisted(): PersistedWorkspaceState {
     sidebarOpen: sidebarOpenSignal(),
     gitSidebarOpen: gitSidebarOpenSignal(),
     gitSidebarWidth: gitSidebarWidthSignal(),
+    rightSidebarTab: rightSidebarTabSignal(),
     appearance: appearanceSignal(),
   };
 }
@@ -169,6 +175,33 @@ export function setGitSidebarWidth(width: number) {
   const clamped = Math.max(280, Math.min(560, Math.round(width)));
   gitSidebarWidthSignal.set(clamped);
   saveNow();
+}
+
+export function setRightSidebarTab(tab: RightSidebarTab) {
+  rightSidebarTabSignal.set(tab);
+  saveNow();
+}
+
+export function openRightSidebarTab(tab: RightSidebarTab) {
+  if (!gitSidebarOpenSignal()) {
+    batch(() => {
+      gitSidebarOpenSignal.set(true);
+      rightSidebarTabSignal.set(tab);
+    });
+  } else if (rightSidebarTabSignal() !== tab) {
+    rightSidebarTabSignal.set(tab);
+  } else {
+    gitSidebarOpenSignal.set(false);
+  }
+  saveNow();
+}
+
+export function setActiveFileId(fileId: string | null) {
+  activeFileIdSignal.set(fileId);
+}
+
+export function clearActiveFile() {
+  activeFileIdSignal.set(null);
 }
 
 export function setAppearance(pref: AppearancePref) {
@@ -214,6 +247,7 @@ export function selectProject(projectId: string) {
   batch(() => {
     selectedProjectIdSignal.set(projectId);
     selectedMachineIdSignal.set(project.machineId);
+    activeFileIdSignal.set(null);
     if (!expandedProjectIdsSignal().includes(projectId)) {
       expandedProjectIdsSignal.update((ids) => [...ids, projectId]);
     }
@@ -232,6 +266,7 @@ export function selectMachine(machineId: string) {
     selectedMachineIdSignal.set(machineId);
     selectedProjectIdSignal.set(null);
     activeSessionIdSignal.set(null);
+    activeFileIdSignal.set(null);
     activeWorkspaceTabSignal.set("terminal");
     if (!expandedMachineIdsSignal().includes(machineId)) {
       expandedMachineIdsSignal.update((ids) => [...ids, machineId]);
@@ -244,6 +279,7 @@ export function selectSession(sessionId: string) {
   if (!session) return;
   batch(() => {
     activeSessionIdSignal.set(sessionId);
+    activeFileIdSignal.set(null);
     activeWorkspaceTabSignal.set("terminal");
     selectedMachineIdSignal.set(session.machineId);
     selectedProjectIdSignal.set(session.projectId ?? null);
@@ -274,11 +310,13 @@ export async function initWorkspace(): Promise<void> {
     sidebarOpenSignal.set(loaded.persisted.sidebarOpen);
     gitSidebarWidthSignal.set(loaded.persisted.gitSidebarWidth);
     gitSidebarOpenSignal.set(loaded.persisted.gitSidebarOpen);
+    rightSidebarTabSignal.set(loaded.persisted.rightSidebarTab);
     appearanceSignal.set(loaded.persisted.appearance);
     machinesLockedSignal.set(loaded.locked);
     configSourcePathSignal.set(loaded.configSourcePath);
     sessionsSignal.set([]);
     activeSessionIdSignal.set(null);
+    activeFileIdSignal.set(null);
     actionErrorSignal.set(null);
 
     if (loaded.persisted.projects.length > 0) {
@@ -492,6 +530,7 @@ export async function openSshSession(params: {
   batch(() => {
     sessionsSignal.update((list) => [...list, newSession]);
     activeSessionIdSignal.set(sessionId);
+    activeFileIdSignal.set(null);
     activeWorkspaceTabSignal.set("terminal");
     selectedMachineIdSignal.set(machine.id);
     if (params.projectId) {

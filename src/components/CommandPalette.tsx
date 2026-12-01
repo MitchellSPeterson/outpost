@@ -6,6 +6,7 @@ import {
   commandPaletteOpen,
   machines,
   machinesLocked,
+  openRightSidebarTab,
   openSshSession,
   projects,
   selectedProject,
@@ -13,9 +14,9 @@ import {
   sessions,
   setAppearance,
   setCommandPaletteOpen,
-  toggleGitSidebar,
   toggleSidebar,
 } from "../store/workspace";
+import { refreshFileExplorer } from "../store/files";
 import { refreshProjectGit } from "../store/git";
 
 export function CommandPalette(props: {
@@ -96,8 +97,19 @@ export function CommandPalette(props: {
         shortcut: "ctrl+shift+g",
       });
       out.push({
+        id: "action:open-file-explorer",
+        label: "Open File Explorer",
+        group: "Actions",
+        shortcut: "ctrl+shift+e",
+      });
+      out.push({
         id: "action:refresh-git",
         label: "Refresh Git Status",
+        group: "Actions",
+      });
+      out.push({
+        id: "action:refresh-files",
+        label: "Refresh File Explorer",
         group: "Actions",
       });
     }
@@ -163,11 +175,19 @@ export function CommandPalette(props: {
         toggleSidebar();
         break;
       case "action:toggle-git-sidebar":
-        toggleGitSidebar();
+        openRightSidebarTab("git");
+        break;
+      case "action:open-file-explorer":
+        openRightSidebarTab("files");
         break;
       case "action:refresh-git": {
         const proj = selectedProject();
         if (proj) void refreshProjectGit(proj.id);
+        break;
+      }
+      case "action:refresh-files": {
+        const proj = selectedProject();
+        if (proj) void refreshFileExplorer(proj.id);
         break;
       }
       case "action:cycle-theme": {

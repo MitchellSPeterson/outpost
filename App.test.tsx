@@ -543,3 +543,90 @@ test("switches Git sidebar tabs for branches and history, and toggles panel visi
   await app.press("id:toggle-git-sidebar-btn");
   await app.waitFor("id:git-sidebar-root");
 });
+
+test("browses remote files in right sidebar, expands folders, and opens code viewer", async () => {
+  const spawnCalls: SpawnCall[] = [];
+  const runCalls: RunCall[] = [];
+  const sampleCode = "export const version = 42;\nexport function greet() { return 'hi'; }\n";
+
+  const app = await open("./App.tsx", {
+    platform: "windows",
+    width: 1400,
+    height: 820,
+    modules: createTestModules(spawnCalls, {
+      runCalls,
+      onRun: (_command, args) => {
+        if (args[0] === "-V") {
+          return { code: 0, signal: null, stdout: "", stderr: "OpenSSH_for_Windows" };
+        }
+        const remoteCmd = args[args.length - 1] ?? "";
+        if (remoteCmd.includes("___OUTPOST_GIT_SECTION___:STATUS")) {
+          return {
+            code: 0,
+            signal: null,
+            stderr: "",
+            stdout: formatMockSnapshot({
+              branch: "main",
+              upstream: "origin/main",
+              files: ["1 .M N... 100644 100644 100644 aaaa bbbb src/index.ts"],
+              branches: [{ name: "main", current: true, sha: "abc1234", subject: "init" }],
+              commits: [{ sha: "abc1234567890", shortSha: "abc1234", subject: "init" }],
+              stashes: [],
+            }),
+          };
+        }
+        if (remoteCmd.includes("cd -- '/srv/api/src'") && remoteCmd.includes('printf "d\\t%s\\n"')) {
+          return {
+            code: 0,
+            signal: null,
+            stderr: "",
+            stdout: "f\tindex.ts\nf\tutils.ts\n",
+          };
+        }
+        if (remoteCmd.includes("cd -- '/srv/api'") && remoteCmd.includes('printf "d\\t%s\\n"')) {
+          return {
+            code: 0,
+            signal: null,
+            stderr: "",
+            stdout: "d\t.git\nd\tsrc\nf\t.env\nf\tpackage.json\n",
+          };
+        }
+        if (remoteCmd.includes("f='src/index.ts'") && remoteCmd.includes("___OUTPOST_FILE_META___")) {
+          return {
+            code: 0,
+            signal: null,
+            stderr: "",
+            stdout: `___OUTPOST_FILE_META___:${sampleCode.length}\n${sampleCode}`,
+          };
+        }
+        return { code: 0, signal: null, stdout: "", stderr: "" };
+      },
+    }),
+  });
+
+  await app.waitFor("id:right-tab-files");
+  await app.press("id:right-tab-files");
+  await app.waitFor("id:file-explorer-root");
+  await app.waitFor("text:package.json");
+  expect(app.shows("id:file-tree-file-.env")).toBe(false);
+
+  // Toggle hidden dotfiles on
+  await app.press("id:files-hidden-toggle-btn");
+  await app.waitFor("id:file-tree-file-.env");
+
+  // Lazy-expand `src` folder and click `src/index.ts`
+  await app.press("id:file-tree-dir-src");
+  await app.waitFor("id:file-tree-file-src/index.ts");
+  await app.press("id:file-tree-file-src/index.ts");
+
+  await app.waitFor("id:code-viewer-pane");
+  await app.waitFor("text:src/index.ts");
+  await app.waitFor("text:TS");
+  expect(app.shows("text:index.ts")).toBe(true);
+
+  await app.press("id:code-viewer-find-btn");
+  await app.waitFor("id:code-viewer-search-input");
+
+  await app.press("id:code-viewer-close-btn");
+  await app.waitUntil(() => !app.shows("id:code-viewer-pane"));
+});

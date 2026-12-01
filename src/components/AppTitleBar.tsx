@@ -2,6 +2,7 @@ import { Text, View } from "nsh";
 import { TitleBar } from "nsh/base";
 import { activeAiProvider } from "../ai/registry";
 import { parseMachineTarget } from "../store/types";
+import { activeOpenFile } from "../store/files";
 import {
   activeSession,
   gitSidebarOpen,
@@ -18,6 +19,12 @@ import { Icon } from "../ui/Icons";
 
 export function AppTitleBar(props: { onNewProject: () => void }) {
   const breadcrumb = () => {
+    const file = activeOpenFile();
+    if (file) {
+      const m = machineById(file.machineId);
+      const target = m ? parseMachineTarget(m).target : file.machineId;
+      return `${file.path}  ·  ${target}`;
+    }
     const sess = activeSession();
     if (sess) {
       const m = machineById(sess.machineId);

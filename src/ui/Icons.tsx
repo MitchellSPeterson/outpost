@@ -32,6 +32,10 @@ export type IconName =
   | "undo"
   | "archive"
   | "file-diff"
+  | "file-code"
+  | "file-text"
+  | "folder-open"
+  | "wrap-text"
   | "maximize"
   | "git-branch"
   | "git-commit"
@@ -164,6 +168,28 @@ const ICON_PATHS: Record<IconName, string[]> = {
     "M9 13h6",
     "M12 10v6",
     "M9 19h6",
+  ],
+  "file-code": [
+    "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z",
+    "M14 2v6h6",
+    "M10 13l-2 2 2 2",
+    "M14 17l2-2-2-2",
+  ],
+  "file-text": [
+    "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z",
+    "M14 2v6h6",
+    "M16 13H8",
+    "M16 17H8",
+    "M10 9H8",
+  ],
+  "folder-open": [
+    "M6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2",
+  ],
+  "wrap-text": [
+    "M3 6h18",
+    "M3 12h15a3 3 0 1 1 0 6h-4",
+    "M16 16l-2 2 2 2",
+    "M3 18h7",
   ],
   maximize: [
     "M15 3h6v6",
