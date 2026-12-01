@@ -10,6 +10,8 @@ export interface PersistedWorkspaceState {
   projects: Project[];
   expandedProjectIds: string[];
   expandedMachineIds: string[];
+  projectsSectionOpen: boolean;
+  machinesSectionOpen: boolean;
   sidebarWidth: number;
   sidebarOpen: boolean;
   appearance: AppearancePref;
@@ -81,6 +83,8 @@ export function seedStarterState(): PersistedWorkspaceState {
     projects,
     expandedProjectIds: ["proj-api-service"],
     expandedMachineIds: ["dev-linux-01"],
+    projectsSectionOpen: true,
+    machinesSectionOpen: true,
     sidebarWidth: 280,
     sidebarOpen: true,
     appearance: "system",
@@ -165,6 +169,12 @@ export async function loadInitialWorkspaceState(): Promise<LoadedWorkspaceState>
     ? stored.expandedMachineIds
     : machines.slice(0, 2).map((m) => m.id);
 
+  const projectsSectionOpen =
+    typeof stored?.projectsSectionOpen === "boolean" ? stored.projectsSectionOpen : true;
+
+  const machinesSectionOpen =
+    typeof stored?.machinesSectionOpen === "boolean" ? stored.machinesSectionOpen : true;
+
   const sidebarWidth =
     typeof stored?.sidebarWidth === "number" &&
     stored.sidebarWidth >= 220 &&
@@ -189,6 +199,8 @@ export async function loadInitialWorkspaceState(): Promise<LoadedWorkspaceState>
       projects,
       expandedProjectIds,
       expandedMachineIds,
+      projectsSectionOpen,
+      machinesSectionOpen,
       sidebarWidth,
       sidebarOpen,
       appearance,

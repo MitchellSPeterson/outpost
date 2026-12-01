@@ -278,3 +278,30 @@ test("respects locked machines.json while still allowing saved folders and SSH",
   expect(calls[0].args).toContain("locked-prod-01.corp");
   expect(calls[0].args[calls[0].args.length - 1]).toContain("/etc/service");
 });
+
+test("collapses and expands Projects and Machines sidebar sections", async () => {
+  const calls: SpawnCall[] = [];
+  const app = await open("./App.tsx", {
+    platform: "windows",
+    width: 1280,
+    height: 820,
+    modules: createTestModules(calls),
+  });
+
+  await app.waitFor("id:project-row-proj-api-service");
+  await app.waitFor("id:machine-row-dev-linux-01");
+
+  await app.press("id:toggle-projects-section");
+  await app.waitUntil(() => !app.shows("id:project-row-proj-api-service"));
+  expect(app.shows("id:machine-row-dev-linux-01")).toBe(true);
+
+  await app.press("id:toggle-projects-section");
+  await app.waitFor("id:project-row-proj-api-service");
+
+  await app.press("id:toggle-machines-section");
+  await app.waitUntil(() => !app.shows("id:machine-row-dev-linux-01"));
+  expect(app.shows("id:project-row-proj-api-service")).toBe(true);
+
+  await app.press("id:toggle-machines-section");
+  await app.waitFor("id:machine-row-dev-linux-01");
+});

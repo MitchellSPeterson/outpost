@@ -50,6 +50,8 @@ const selectedMachineIdSignal = signal<string | null>(null);
 const activeWorkspaceTabSignal = signal<WorkspaceTab>("terminal");
 const expandedProjectIdsSignal = signal<string[]>([]);
 const expandedMachineIdsSignal = signal<string[]>([]);
+const projectsSectionOpenSignal = signal(true);
+const machinesSectionOpenSignal = signal(true);
 const sidebarOpenSignal = signal(true);
 const sidebarWidthSignal = signal(280);
 const appearanceSignal = signal<AppearancePref>("system");
@@ -70,6 +72,8 @@ export const selectedMachineId = () => selectedMachineIdSignal();
 export const activeWorkspaceTab = () => activeWorkspaceTabSignal();
 export const expandedProjectIds = () => expandedProjectIdsSignal();
 export const expandedMachineIds = () => expandedMachineIdsSignal();
+export const projectsSectionOpen = () => projectsSectionOpenSignal();
+export const machinesSectionOpen = () => machinesSectionOpenSignal();
 export const sidebarOpen = () => sidebarOpenSignal();
 export const sidebarWidth = () => sidebarWidthSignal();
 export const appearance = () => appearanceSignal();
@@ -119,6 +123,8 @@ function snapshotPersisted(): PersistedWorkspaceState {
     projects: projectsSignal(),
     expandedProjectIds: expandedProjectIdsSignal(),
     expandedMachineIds: expandedMachineIdsSignal(),
+    projectsSectionOpen: projectsSectionOpenSignal(),
+    machinesSectionOpen: machinesSectionOpenSignal(),
     sidebarWidth: sidebarWidthSignal(),
     sidebarOpen: sidebarOpenSignal(),
     appearance: appearanceSignal(),
@@ -169,6 +175,16 @@ export function toggleMachineExpanded(machineId: string) {
   expandedMachineIdsSignal.update((ids) =>
     ids.includes(machineId) ? ids.filter((id) => id !== machineId) : [...ids, machineId],
   );
+  saveNow();
+}
+
+export function toggleProjectsSection() {
+  projectsSectionOpenSignal.update((open) => !open);
+  saveNow();
+}
+
+export function toggleMachinesSection() {
+  machinesSectionOpenSignal.update((open) => !open);
   saveNow();
 }
 
@@ -235,6 +251,8 @@ export async function initWorkspace(): Promise<void> {
     projectsSignal.set(loaded.persisted.projects);
     expandedProjectIdsSignal.set(loaded.persisted.expandedProjectIds);
     expandedMachineIdsSignal.set(loaded.persisted.expandedMachineIds);
+    projectsSectionOpenSignal.set(loaded.persisted.projectsSectionOpen);
+    machinesSectionOpenSignal.set(loaded.persisted.machinesSectionOpen);
     sidebarWidthSignal.set(loaded.persisted.sidebarWidth);
     sidebarOpenSignal.set(loaded.persisted.sidebarOpen);
     appearanceSignal.set(loaded.persisted.appearance);
@@ -640,6 +658,7 @@ export function addMachine(input: Omit<Machine, "id" | "savedFolders">): string 
 
   batch(() => {
     machinesSignal.update((list) => [...list, created]);
+    machinesSectionOpenSignal.set(true);
     expandedMachineIdsSignal.update((ids) => (ids.includes(id) ? ids : [...ids, id]));
     selectedMachineIdSignal.set(id);
     selectedProjectIdSignal.set(null);
@@ -755,6 +774,7 @@ export function importDiscoveredHosts(hosts: readonly DiscoveredHost[]): number 
   if (added.length > 0) {
     batch(() => {
       machinesSignal.update((list) => [...list, ...added]);
+      machinesSectionOpenSignal.set(true);
       expandedMachineIdsSignal.update((ids) => [
         ...ids,
         ...added.map((m) => m.id).filter((id) => !ids.includes(id)),
@@ -879,6 +899,7 @@ export function addProject(input: {
 
   batch(() => {
     projectsSignal.update((list) => [...list, project]);
+    projectsSectionOpenSignal.set(true);
     expandedProjectIdsSignal.update((ids) => [...ids, id]);
     selectedProjectIdSignal.set(id);
     selectedMachineIdSignal.set(machine.id);
