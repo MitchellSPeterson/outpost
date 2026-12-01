@@ -58,6 +58,16 @@ export function TerminalPane(props: {
       : parsed.target;
   };
 
+  const exitStatusText = () => {
+    const base =
+      props.session.errorMessage ??
+      `SSH session exited${props.session.exitCode !== undefined && props.session.exitCode !== null ? ` (code ${props.session.exitCode})` : ""}.`;
+    if (base.includes("Open in Console")) {
+      return base;
+    }
+    return `${base} If this host requires a password or host-key prompt, use Open in Console.`;
+  };
+
   const copyCommand = async () => {
     try {
       await Clipboard.writeText(props.session.commandPreview);
@@ -166,11 +176,16 @@ export function TerminalPane(props: {
       <If when={props.session.status === "exited" || props.session.status === "error"}>
         <View class="flex-row items-center justify-between gap-2 border-t border-border bg-card px-3 py-2">
           <Text class="flex-1 text-xs text-muted-foreground">
-            {props.session.errorMessage ??
-              `SSH session exited${props.session.exitCode !== undefined && props.session.exitCode !== null ? ` (code ${props.session.exitCode})` : ""}.`}{" "}
-            If this host requires a password or host-key prompt, use Open in Console.
+            {exitStatusText()}
           </Text>
           <View class="flex-row items-center gap-1.5">
+            <Button
+              testID={`debug-session-${props.session.id}`}
+              variant="secondary"
+              size="xs"
+              label="Debug (-v)"
+              onPress={() => void reconnectSession(props.session.id, { verbose: true })}
+            />
             <Button
               variant="secondary"
               size="xs"

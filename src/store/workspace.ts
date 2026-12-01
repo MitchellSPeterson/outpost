@@ -284,6 +284,7 @@ function buildSshOptions(
   folderPath?: string | null,
   cols?: number,
   rows?: number,
+  verbose?: boolean,
 ): SshConnectOptions {
   return {
     host: machine.host.trim(),
@@ -295,6 +296,7 @@ function buildSshOptions(
     extraArgs: machine.extraArgs ?? null,
     cols: cols ?? null,
     rows: rows ?? null,
+    verbose: Boolean(verbose),
   };
 }
 
@@ -344,13 +346,18 @@ async function startSessionProcess(
   sessionId: string,
   machine: Machine,
   folderPath?: string,
+  verbose?: boolean,
 ) {
   const entry = liveSessions.get(sessionId);
   if (!entry) return;
 
-  const options = buildSshOptions(machine, folderPath, entry.cols, entry.rows);
+  const options = buildSshOptions(machine, folderPath, entry.cols, entry.rows, verbose);
 
   try {
+    pushTerminalOutput(
+      sessionId,
+      `\x1b[2m$ ${buildSshPreview(options, "embedded")}\x1b[0m\r\n`,
+    );
     const handle = await connectEmbeddedSsh(
       options,
       (chunk) => {
@@ -549,7 +556,10 @@ export function clearTerminalSession(sessionId: string) {
   liveSessions.get(sessionId)?.termRef?.reset();
 }
 
-export async function reconnectSession(sessionId: string) {
+export async function reconnectSession(
+  sessionId: string,
+  opts?: { verbose?: boolean },
+) {
   const session = sessionsSignal().find((s) => s.id === sessionId);
   if (!session) return;
   const machine = machineById(session.machineId);
@@ -565,7 +575,10 @@ export async function reconnectSession(sessionId: string) {
     entry.handle = undefined;
   }
 
-  pushTerminalOutput(sessionId, `\r\n--- Reconnecting to ${machine.name} ---\r\n`);
+  pushTerminalOutput(
+    sessionId,
+    `\r\n--- Reconnecting to ${machine.name}${opts?.verbose ? " (verbose -v)" : ""} ---\r\n`,
+  );
   updateSession(sessionId, (s) => ({
     ...s,
     status: "connecting",
@@ -573,7 +586,7 @@ export async function reconnectSession(sessionId: string) {
     errorMessage: undefined,
   }));
 
-  await startSessionProcess(sessionId, machine, session.folderPath);
+  await startSessionProcess(sessionId, machine, session.folderPath, opts?.verbose);
 }
 
 export function closeSession(sessionId: string) {
@@ -700,33 +713,41 @@ export function deleteMachine(machineId: string): boolean {
   return true;
 }
 
+function describeImportedHost(entry: DiscoveredHost): string {
+  const details: string[] = [];
+  if (entry.hostName?.trim()) details.push(entry.hostName.trim());
+  if (entry.user?.trim()) details.push(`user: ${entry.user.trim()}`);
+  if (entry.port) details.push(`port ${entry.port}`);
+  return details.length > 0
+    ? `Imported from ~/.ssh/config (${details.join(" · ")})`
+    : "Imported from ~/.ssh/config";
+}
+
 export function importDiscoveredHosts(hosts: readonly DiscoveredHost[]): number {
   if (machinesLockedSignal()) {
     actionErrorSignal.set("Machines are locked by your machines.json configuration.");
     return 0;
   }
 
-  const existingTargets = new Set(
-    machinesSignal().map((m) => `${m.host.toLowerCase()}|${(m.user ?? "").toLowerCase()}`),
+  const existingAliases = new Set(
+    machinesSignal()
+      .filter((m) => !m.user?.trim())
+      .map((m) => m.host.toLowerCase()),
   );
   const added: Machine[] = [];
 
   for (const entry of hosts) {
-    const key = `${entry.alias.toLowerCase()}|${(entry.user ?? "").toLowerCase()}`;
-    if (existingTargets.has(key)) continue;
-    existingTargets.add(key);
+    const key = entry.alias.toLowerCase();
+    if (existingAliases.has(key)) continue;
+    existingAliases.add(key);
 
     added.push({
       id: createId("machine"),
       name: entry.alias,
       host: entry.alias,
-      user: entry.user?.trim() || undefined,
-      port: entry.port ?? undefined,
-      identityFile: entry.identityFile?.trim() || undefined,
+      // Leave user, port, and identityFile unset so `ssh <alias>` resolves all directives from ~/.ssh/config.
       remoteShell: "posix",
-      description: entry.hostName
-        ? `Imported from ~/.ssh/config (${entry.hostName})`
-        : "Imported from ~/.ssh/config",
+      description: describeImportedHost(entry),
       savedFolders: [],
     });
   }

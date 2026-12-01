@@ -10,6 +10,7 @@ export interface SshConnectOptions {
   extraArgs?: string[] | null;
   cols?: number | null;
   rows?: number | null;
+  verbose?: boolean | null;
 }
 
 export interface SshExitEvent {
@@ -84,17 +85,15 @@ function buildRemoteFolderCommand(
     throw new Error("Folder path contains invalid control characters.");
   }
 
+  if (!folder) {
+    return null;
+  }
+
   if (shell === "posix") {
     const ptyInit =
       mode === "embedded"
         ? `stty cols ${cols} rows ${rows} 2>/dev/null || true; export TERM=xterm-256color; `
         : "";
-
-    if (!folder) {
-      return mode === "embedded"
-        ? `${ptyInit}exec "\${SHELL:-/bin/sh}" -l`
-        : null;
-    }
 
     const escapedDisplay = escapePosixSingle(folder);
     let cdTarget: string;
@@ -107,10 +106,6 @@ function buildRemoteFolderCommand(
     }
 
     return `${ptyInit}cd ${cdTarget} || printf '\\r\\n[outpost] Could not open folder %s, starting in home directory\\r\\n' '${escapedDisplay}'; exec "\${SHELL:-/bin/sh}" -l`;
-  }
-
-  if (!folder) {
-    return null;
   }
 
   if (shell === "powershell") {
@@ -150,6 +145,9 @@ export function buildSshArgs(
     args.push("-tt");
   } else if (remoteCommand !== null) {
     args.push("-t");
+  }
+  if (options.verbose) {
+    args.push("-v");
   }
 
   if (options.port !== null && options.port !== undefined) {

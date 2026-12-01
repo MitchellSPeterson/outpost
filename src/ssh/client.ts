@@ -51,6 +51,37 @@ export function buildSshPreview(
   return formatCommandPreview(getSshCommand(), args);
 }
 
+const MAX_STDERR_LINES = 6;
+const ANSI_CSI_PATTERN = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+
+function stripAnsiAndCr(text: string): string {
+  return text.replace(ANSI_CSI_PATTERN, "").replace(/\r/g, "");
+}
+
+function appendStderrLines(lines: string[], chunk: string) {
+  const cleaned = stripAnsiAndCr(chunk);
+  for (const rawLine of cleaned.split("\n")) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    lines.push(trimmed);
+    if (lines.length > MAX_STDERR_LINES) {
+      lines.shift();
+    }
+  }
+}
+
+async function resolveSpawnedChild(
+  spawnResult: ChildProcess | PromiseLike<ChildProcess> | undefined,
+): Promise<ChildProcess | undefined> {
+  if (
+    spawnResult &&
+    typeof (spawnResult as PromiseLike<ChildProcess>).then === "function"
+  ) {
+    return await spawnResult;
+  }
+  return spawnResult as ChildProcess | undefined;
+}
+
 /**
  * Starts an embedded SSH session using `process.spawn` with `ssh -tt` and
  * streams stdout/stderr chunks into Native Shell's `<Terminal>` component.
@@ -64,17 +95,23 @@ export async function connectEmbeddedSsh(
   const args = buildSshArgs(options, "embedded");
   const commandPreview = formatCommandPreview(sshCmd, args);
 
-  const child = (await Promise.resolve(
-    process.spawn(sshCmd, args, { stdin: "pipe" }),
-  )) as ChildProcess | undefined;
+  // Resolve synchronously when `process.spawn` returns a ChildProcess directly so
+  // output/exit listeners attach before NSH's deliver task drops early chunks.
+  const spawnResult = process.spawn(sshCmd, args, { stdin: "pipe" }) as
+    | ChildProcess
+    | PromiseLike<ChildProcess>
+    | undefined;
+  const child = await resolveSpawnedChild(spawnResult);
 
   let isAlive = true;
+  const stderrLines: string[] = [];
 
   child?.on?.("stdout", (chunk: string) => {
     onData(chunk);
   });
 
   child?.on?.("stderr", (chunk: string) => {
+    appendStderrLines(stderrLines, chunk);
     onData(chunk.replace(/\r?\n/g, "\r\n"));
   });
 
@@ -87,8 +124,12 @@ export async function connectEmbeddedSsh(
       message = "SSH session closed normally.";
     } else if (result.signal) {
       message = `SSH session terminated by signal ${result.signal}.`;
+    } else if (stderrLines.length > 0) {
+      const detail = stderrLines.slice(-2).join(" | ");
+      const clipped = detail.length > 240 ? `${detail.slice(0, 237)}...` : detail;
+      message = `SSH exited with code ${result.code ?? "unknown"}: ${clipped}`;
     } else {
-      message = `SSH session exited with code ${result.code ?? "unknown"}.`;
+      message = `SSH exited with code ${result.code ?? "unknown"} (no error output). Try Debug (-v) or Open in Console.`;
     }
     onExit({ code: result.code ?? null, message });
   });
@@ -126,7 +167,7 @@ export async function connectEmbeddedSsh(
 
 /**
  * Opens an interactive native console window (Windows Terminal `wt` with fallback
- * to `cmd.exe /d /c start`) running `ssh` directly for password/MFA prompts or full-screen TUIs.
+ * to `cmd.exe /d /c start /wait`) running `ssh` directly for password/MFA prompts or full-screen TUIs.
  */
 export async function openInExternalConsole(
   options: SshConnectOptions,
@@ -137,19 +178,23 @@ export async function openInExternalConsole(
 
   if (process.platform === "windows") {
     try {
-      await Promise.resolve(
-        process.spawn("wt", ["-w", "0", "new-tab", "--title", title, sshCmd, ...args]),
+      await resolveSpawnedChild(
+        process.spawn("wt", ["-w", "0", "new-tab", "--title", title, sshCmd, ...args]) as
+          | ChildProcess
+          | PromiseLike<ChildProcess>
+          | undefined,
       );
       return;
-    } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (code && code !== "ENOENT") {
-        throw err;
-      }
+    } catch {
+      // `wt` may be absent or fail via WindowsApps App Execution Alias; fall back to cmd.exe.
     }
 
-    await Promise.resolve(
-      process.spawn("cmd.exe", ["/d", "/c", "start", title, sshCmd, ...args]),
+    const safeTitle = title.replace(/"/g, "") || "Outpost";
+    await resolveSpawnedChild(
+      process.spawn("cmd.exe", ["/d", "/c", "start", "/wait", safeTitle, sshCmd, ...args]) as
+        | ChildProcess
+        | PromiseLike<ChildProcess>
+        | undefined,
     );
     return;
   }

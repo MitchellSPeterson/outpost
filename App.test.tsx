@@ -244,6 +244,12 @@ test("imports pre-defined hosts from ~/.ssh/config including hosts without user"
 
   await app.press("id:import-confirm-btn");
   await app.waitFor("text:bastion-eu · default user");
+
+  await app.press("label:SSH to deploy-east");
+  await app.waitUntil(() => calls.length === 1);
+  await app.waitFor("text:Connected");
+  expect(calls[0].command).toBe("ssh");
+  expect(calls[0].args).toEqual(["-tt", "--", "deploy-east"]);
 });
 
 test("respects locked machines.json while still allowing saved folders and SSH", async () => {

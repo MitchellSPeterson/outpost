@@ -25,12 +25,12 @@ test("buildSshArgs supports inline username@host, Windows DOMAIN\\user@host, AD 
   ).toEqual(["--", "alice@dev-box.internal"]);
 });
 
-test("buildSshArgs sets embedded -tt vs console -t and quotes POSIX/PowerShell/cmd folders", () => {
+test("buildSshArgs sets embedded -tt vs console -t, supports -v, and quotes POSIX/PowerShell/cmd folders", () => {
   const embeddedHome = buildSshArgs({ host: "dev-box", cols: 100, rows: 30 }, "embedded");
-  expect(embeddedHome[0]).toBe("-tt");
-  expect(embeddedHome[1]).toBe("--");
-  expect(embeddedHome[2]).toBe("dev-box");
-  expect(embeddedHome[3]).toContain("stty cols 100 rows 30");
+  expect(embeddedHome).toEqual(["-tt", "--", "dev-box"]);
+
+  const verboseHome = buildSshArgs({ host: "dev-box", verbose: true }, "embedded");
+  expect(verboseHome).toEqual(["-tt", "-v", "--", "dev-box"]);
 
   const embeddedFolder = buildSshArgs(
     { host: "dev-box", folder: "~/my project/it's here" },
