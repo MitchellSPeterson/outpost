@@ -1,0 +1,58 @@
+{
+  "locked": false,
+  "machines": [
+    {
+      "id": "dev-linux-01",
+      "name": "dev-linux-01",
+      "host": "dev-linux-01.internal",
+      "remoteShell": "posix",
+      "description": "Shared Linux dev VM. Leave user omitted to use ~/.ssh/config or your Windows username.",
+      "savedFolders": [
+        {
+          "id": "folder-srv-api",
+          "label": "API Service",
+          "path": "/srv/api",
+          "pinned": true
+        },
+        {
+          "id": "folder-workspace",
+          "label": "Home Workspace",
+          "path": "~/workspace",
+          "pinned": false
+        }
+      ]
+    },
+    {
+      "id": "build-box-02",
+      "name": "build-box-02",
+      "host": "deploy@10.20.4.18",
+      "port": 2222,
+      "remoteShell": "posix",
+      "description": "CI and artifact build host using inline username@host syntax and a custom port.",
+      "savedFolders": [
+        {
+          "id": "folder-builds",
+          "label": "Builds",
+          "path": "/opt/builds",
+          "pinned": true
+        }
+      ]
+    },
+    {
+      "id": "win-worker-01",
+      "name": "win-worker-01",
+      "host": "win-worker-01.internal",
+      "user": "builder",
+      "remoteShell": "powershell",
+      "description": "Windows OpenSSH host with explicit user opening directly into PowerShell.",
+      "savedFolders": [
+        {
+          "id": "folder-win-repo",
+          "label": "Work Repo",
+          "path": "C:\\work\\repo",
+          "pinned": true
+        }
+      ]
+    }
+  ]
+}

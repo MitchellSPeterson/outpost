@@ -1,0 +1,32 @@
+{
+  "name": "Outpost",
+  "id": "dev.mitchellpeterson.outpost",
+  "version": "0.1.0",
+  "build": 1,
+  "nsh": ">=0.7.2",
+  "appearance": "system",
+  "singleInstance": true,
+  "window": {
+    "title": "Outpost",
+    "defaultSize": { "width": 1280, "height": 820 },
+    "minSize": { "width": 900, "height": 580 },
+    "titleBar": {
+      "style": "hidden",
+      "height": 40
+    }
+  },
+  "theme": "theme.json",
+  "dependencies": {
+    "outpost-native": {
+      "path": "ext/outpost-native"
+    }
+  },
+  "capabilities": {
+    "clipboard": true,
+    "homeDir": true,
+    "application": true,
+    "windows": {
+      "kinds": ["normal", "dialog", "panel", "popup"]
+    }
+  }
+}
